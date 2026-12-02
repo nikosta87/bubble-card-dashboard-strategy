@@ -73,3 +73,16 @@ test('attention is live, read-only, scoped to visible areas and prioritizes haza
   assert.ok(rows.every(row => row.card.button_action.tap_action.action === 'more-info'));
   assert.equal(buildHomeAttention([living], entities, [], hass, { show_security_summary: false }, t), undefined);
 });
+
+test('narrow overview navigation has at most two labeled shortcuts per row', () => {
+  const ids = ['light.lamp', 'climate.thermostat', 'binary_sensor.window', 'sensor.battery'];
+  const hass = makeHass({
+    'light.lamp': {}, 'climate.thermostat': {},
+    'binary_sensor.window': { device_class: 'window' },
+    'sensor.battery': { device_class: 'battery' },
+  });
+  const cards = buildHomeView([living], ids.map(id => registry(id)), [], hass, {}).sections[0].cards;
+  const rows = cards.find(card => card.type === 'vertical-stack' && card.visibility).cards;
+  assert.deepEqual(rows.map(row => row.sub_button.bottom[0].group.length), [2, 2]);
+  assert.ok(rows.every(row => row.sub_button.bottom[0].group.every(button => button.show_name)));
+});
