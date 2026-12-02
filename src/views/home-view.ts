@@ -1,12 +1,12 @@
-import { DEFAULT_MAX_ENTITIES_PER_AREA, ROOMS_POPUP_HASH } from "../constants";
+import { ROOMS_POPUP_HASH } from "../constants";
 import type { HassArea,HassDevice,HassEntity,HomeAssistant,LovelaceCard,StrategyConfig } from "../types";
 import { bubblePopup,bubbleSeparator,buildFooter,buttonToHash } from "../cards/common";
 import { mediaPlayerToCard } from "../cards/media-player";
-import { entityToCard,getEntityPresentation,groupRoomEntities,type EntityPresentation } from "../cards/entity-cards";
+import { buildRoomControls } from "../cards/room-controls";
 import { buildTopNavigation } from "../cards/navigation";
 import { buildSmartRoomCards } from "../cards/room-cards";
 import { createTranslator,type Translator } from "../i18n";
-import { findFirstStateEntity,findLastUsedMediaPlayer,findStateEntities,getAreaEntities,getRoomHash } from "../utils/entities";
+import { findFirstStateEntity,findLastUsedMediaPlayer,findStateEntities,getRoomHash } from "../utils/entities";
 import { buildHomeAttention } from "./home-attention";
 import { buildSummaryNavigation,buildSummaryPopups,getActiveSummaries } from "./summaries";
 
@@ -20,18 +20,20 @@ export function buildHomeView(areas:HassArea[],entities:HassEntity[],devices:Has
   }
   return {type:"sections",max_columns:2,sections:[{type:"grid",cards:[
     buildTopNavigation(hass,options),
-    ...(attention ? [attention] : []),
-    ...buildAdaptiveHomeSurface(hass,options),
     ...(activeSummaries.length ? responsiveCards(
       { type: "vertical-stack", cards: summaryRows },
       buildSummaryNavigation(activeSummaries, t),
     ) : []),
+    ...(attention ? [attention] : []),
     ...(roomCards.length ? [
       bubbleSeparator(t("rooms"),"mdi:floor-plan"),
       ...responsiveCards(
         { type: "grid", square: false, columns: 1, cards: roomCards },
         { type: "grid", square: false, columns: 2, cards: roomCards },
       ),
+    ] : []),
+    ...buildAdaptiveHomeSurface(hass,options),
+    ...(roomCards.length ? [
       bubblePopup({
         hash: ROOMS_POPUP_HASH, name: t("rooms"), icon: "mdi:floor-plan",
         cards: areas.map(area => buttonToHash(area.name, area.icon || "mdi:home-outline", getRoomHash(area))),
@@ -51,7 +53,7 @@ function responsiveCards(compact: LovelaceCard, wide: LovelaceCard): LovelaceCar
   ];
 }
 
-/** Home is attention based: one hero first, then only exceptional active context. */
+/** Media and weather can change without moving the fixed Home shortcuts and room cards. */
 function buildAdaptiveHomeSurface(hass:HomeAssistant,options:StrategyConfig):LovelaceCard[] {
   const weather=findFirstStateEntity(hass,["weather"]);
   const mediaCandidate=findLastUsedMediaPlayer(hass);
@@ -83,17 +85,7 @@ function vacuumCard(entity:string):LovelaceCard{return {type:"custom:bubble-card
 ]}]}};}
 
 function buildRoomPopup(area:HassArea,entities:HassEntity[],devices:HassDevice[],hass:HomeAssistant,options:StrategyConfig,t:Translator):LovelaceCard {
-  const areaEntities=getAreaEntities(area.area_id,entities,devices,hass,options); const max=options.max_entities_per_area??DEFAULT_MAX_ENTITIES_PER_AREA; let remaining=max;
-  const groups=groupRoomEntities(areaEntities).map(group=>{const visible=group.entities.slice(0,remaining);remaining-=visible.length;return {...group,entities:visible};}); const cards:LovelaceCard[]=[];
-  groups.forEach(group=>{if(!group.entities.length)return;cards.push(bubbleSeparator(t(group.titleKey),group.icon));cards.push(...buildResponsiveEntityGrids(group.entities,options,hass));});
-  const readings=areaEntities.filter(entity=>entity.entity_id.startsWith("sensor.")).slice(0,Math.max(0,remaining));
-  if(readings.length){cards.push(bubbleSeparator(t("climate"),"mdi:gauge"));cards.push({type:"grid",square:false,columns:2,cards:readings.map(entity=>entityToCard(entity,options,hass))});}
-  if(!cards.length)cards.push({type:"markdown",content:t("noEntities")});
+  const cards = buildRoomControls(area, entities, devices, hass, options, t);
+  if (!cards.length) cards.push({type:"markdown",content:t("noEntities")});
   return bubblePopup({hash:getRoomHash(area),name:area.name,icon:area.icon||"mdi:home-outline",cards});
-}
-
-function buildResponsiveEntityGrids(entities:HassEntity[],options:StrategyConfig,hass:HomeAssistant):LovelaceCard[]{
-  const runs:Array<{presentation:EntityPresentation;cards:LovelaceCard[]}>=[];
-  entities.forEach(entity=>{const presentation=getEntityPresentation(entity,options,hass);const card=entityToCard(entity,options,hass);const current=runs[runs.length-1];if(current?.presentation===presentation)current.cards.push(card);else runs.push({presentation,cards:[card]});});
-  return runs.map(run=>({type:"grid",square:false,columns:run.presentation==="wide"?1:2,cards:run.cards}));
 }

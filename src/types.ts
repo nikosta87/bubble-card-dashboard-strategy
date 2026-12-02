@@ -57,6 +57,7 @@ export type StrategyConfig = {
   theme_grouping?: ThemeGrouping;
   room_order?: RoomOrder;
   hidden_areas?: string[];
+  room_primary_lights?: Record<string, string | null>;
   custom_room_order?: string[];
   show_light_summary?: boolean;
   show_security_summary?: boolean;

@@ -1,6 +1,7 @@
 import { bubbleRoomAmbientStyles } from "../design";
 import type { HassArea, HassDevice, HassEntity, HomeAssistant, LovelaceCard, StrategyConfig } from "../types";
 import { getDomain, getRoomHash, getVisibleAreaEntities } from "../utils/entities";
+import { getRoomLightChoices, resolveRoomLight } from "../utils/room-lights";
 
 export function buildSmartRoomCards(
   areas: HassArea[], entities: HassEntity[], devices: HassDevice[], hass: HomeAssistant, options: StrategyConfig,
@@ -13,7 +14,8 @@ function smartRoomCard(
 ): LovelaceCard {
   const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
   const lightIds = areaEntities.filter((entity) => getDomain(entity.entity_id) === "light").map((entity) => entity.entity_id);
-  const statusEntities = findRoomStatusEntities(areaEntities, hass);
+  const light = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
+  const statusEntities = findRoomStatusEntities(areaEntities, hass, light);
   const ambient = options.ambient_room_colors ?? true;
   const intensity = options.visual_intensity ?? "balanced";
 
@@ -39,12 +41,11 @@ function smartRoomCard(
   };
 }
 
-function findRoomStatusEntities(entities: HassEntity[], hass: HomeAssistant): HassEntity[] {
+function findRoomStatusEntities(entities: HassEntity[], hass: HomeAssistant, light?: HassEntity): HassEntity[] {
   const findByDeviceClass = (domain: string, deviceClasses: string[]) => entities.find((entity) => {
     const state = hass.states[entity.entity_id];
     return getDomain(entity.entity_id) === domain && deviceClasses.includes(String(state?.attributes.device_class || ""));
   });
-  const light = entities.find((entity) => getDomain(entity.entity_id) === "light");
   const temperature = findByDeviceClass("sensor", ["temperature"]);
   const contact = findByDeviceClass("binary_sensor", ["door", "window", "opening"]);
   const presence = findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]);
@@ -55,7 +56,7 @@ function roomStatusSubButton(entity: HassEntity): LovelaceCard {
   const domain = getDomain(entity.entity_id);
   return {
     entity: entity.entity_id,
-    show_state: domain === "sensor" || domain === "binary_sensor",
+    show_state: true,
     show_name: false,
     show_background: true,
     state_background: domain !== "sensor",
