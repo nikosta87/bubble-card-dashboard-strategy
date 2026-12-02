@@ -3,7 +3,7 @@ var STRATEGY_TYPE = "bubble-card-dashboard";
 var DASHBOARD_ELEMENT = "ll-strategy-dashboard-bubble-card-dashboard";
 var VIEW_ELEMENT = "ll-strategy-view-bubble-card-dashboard";
 var EDITOR_ELEMENT = "bubble-card-dashboard-strategy-editor";
-var VERSION = "0.30.0";
+var VERSION = "0.31.0";
 var DEFAULT_MAX_ENTITIES_PER_AREA = 24;
 var DEFAULT_ENABLE_ADVANCED_CONTROLS = true;
 var DEFAULT_ROOM_ORDER = "alphabetical";
@@ -261,6 +261,7 @@ var STRINGS = {
     devices: "Devices",
     rooms: "Rooms",
     mainLight: "Main light",
+    openContact: "Door or window open",
     readings: "Readings",
     attention: "Needs attention",
     on: "On",
@@ -295,6 +296,7 @@ var STRINGS = {
     devices: "Ger\xE4te",
     rooms: "R\xE4ume",
     mainLight: "Hauptlicht",
+    openContact: "T\xFCr oder Fenster offen",
     readings: "Messwerte",
     attention: "Handlungsbedarf",
     on: "An",
@@ -1110,6 +1112,12 @@ function navigationSubButton(name, icon, navigationPath) {
   };
 }
 
+// src/utils/room-status.ts
+var CONTACT_DEVICE_CLASSES = /* @__PURE__ */ new Set(["door", "window", "opening", "garage_door"]);
+function isRoomContact(entityId, deviceClass) {
+  return getDomain(entityId) === "binary_sensor" && CONTACT_DEVICE_CLASSES.has(deviceClass);
+}
+
 // src/cards/room-cards.ts
 function buildSmartRoomCards(areas, entities, devices, hass, options) {
   return areas.map((area) => smartRoomCard(area, entities, devices, hass, options));
@@ -1117,10 +1125,50 @@ function buildSmartRoomCards(areas, entities, devices, hass, options) {
 function smartRoomCard(area, entities, devices, hass, options) {
   const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
   const lightIds = areaEntities.filter((entity) => getDomain(entity.entity_id) === "light").map((entity) => entity.entity_id);
-  const light = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
-  const statusEntities = findRoomStatusEntities(areaEntities, hass, light);
+  const mainLight = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
   const ambient = options.ambient_room_colors ?? true;
   const intensity = options.visual_intensity ?? "balanced";
+  const t = createTranslator(hass);
+  const navigate = { action: "navigate", navigation_path: getRoomHash(area) };
+  const main = [];
+  const contacts = options.show_security_summary === false ? [] : areaEntities.filter((entity) => isRoomContact(
+    entity.entity_id,
+    String(hass.states[entity.entity_id]?.attributes.device_class ?? "")
+  ));
+  if (contacts.length) {
+    main.push({
+      name: t("openContact"),
+      icon: "mdi:door-open",
+      show_icon: true,
+      show_name: false,
+      show_state: false,
+      show_background: true,
+      state_background: false,
+      fill_width: false,
+      visibility: [{ condition: "or", conditions: contacts.map((entity) => ({
+        condition: "state",
+        entity: entity.entity_id,
+        state: "on"
+      })) }],
+      tap_action: navigate,
+      hold_action: { action: "none" }
+    });
+  }
+  if (mainLight) main.push({
+    entity: mainLight.entity_id,
+    name: t("mainLight"),
+    icon: "mdi:lightbulb",
+    show_icon: true,
+    show_name: false,
+    show_state: true,
+    show_background: true,
+    state_background: true,
+    light_background: true,
+    fill_width: false,
+    visibility: [{ condition: "state", entity: mainLight.entity_id, state_not: ["unknown", "unavailable"] }],
+    tap_action: { action: "toggle" },
+    hold_action: { action: "more-info" }
+  });
   return {
     type: "custom:bubble-card",
     card_type: "button",
@@ -1128,47 +1176,18 @@ function smartRoomCard(area, entities, devices, hass, options) {
     name: area.name,
     icon: area.icon || "mdi:home-outline",
     ...ambient && lightIds.length ? { styles: bubbleRoomAmbientStyles(lightIds, intensity) } : {},
-    card_layout: "large",
-    rows: 2,
+    card_layout: "normal",
+    rows: 1,
+    scrolling_effect: true,
     show_name: true,
     show_state: false,
-    button_action: { tap_action: { action: "navigate", navigation_path: getRoomHash(area) } },
-    ...statusEntities.length ? {
-      sub_button: {
-        main: [],
-        bottom: [{ buttons_layout: "inline", justify_content: "start", group: statusEntities.map(roomStatusSubButton) }]
-      }
-    } : {}
-  };
-}
-function findRoomStatusEntities(entities, hass, light) {
-  const findByDeviceClass = (domain, deviceClasses) => entities.find((entity) => {
-    const state = hass.states[entity.entity_id];
-    return getDomain(entity.entity_id) === domain && deviceClasses.includes(String(state?.attributes.device_class || ""));
-  });
-  const temperature = findByDeviceClass("sensor", ["temperature"]);
-  const contact = findByDeviceClass("binary_sensor", ["door", "window", "opening"]);
-  const presence = findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]);
-  return [light, temperature, contact ?? presence].filter((entity) => Boolean(entity));
-}
-function roomStatusSubButton(entity) {
-  const domain = getDomain(entity.entity_id);
-  return {
-    entity: entity.entity_id,
-    show_state: true,
-    show_name: false,
-    show_background: true,
-    state_background: domain !== "sensor",
-    light_background: domain === "light",
-    fill_width: false,
-    ...domain === "light" ? { icon: "mdi:lightbulb", hold_action: { action: "more-info" } } : {},
-    tap_action: { action: domain === "light" ? "toggle" : "more-info" }
+    button_action: { tap_action: navigate },
+    ...main.length ? { sub_button: { main, bottom: [] } } : {}
   };
 }
 
 // src/views/home-attention.ts
 var HAZARDS = /* @__PURE__ */ new Set(["smoke", "gas", "carbon_monoxide", "moisture"]);
-var CONTACTS = /* @__PURE__ */ new Set(["door", "window", "opening", "garage_door"]);
 function buildHomeAttention(areas, entities, devices, hass, options, t) {
   if (options.show_security_summary === false) return;
   const seen = /* @__PURE__ */ new Set();
@@ -1179,7 +1198,7 @@ function buildHomeAttention(areas, entities, devices, hass, options, t) {
       const deviceClass = String(hass.states[id]?.attributes.device_class ?? "");
       const alarm = domain === "alarm_control_panel";
       const hazard = domain === "binary_sensor" && HAZARDS.has(deviceClass);
-      const contact = domain === "binary_sensor" && CONTACTS.has(deviceClass);
+      const contact = isRoomContact(id, deviceClass);
       if (!alarm && !hazard && !contact || seen.has(id)) return [];
       seen.add(id);
       const condition = { condition: "state", entity: id, state: alarm ? "triggered" : "on" };
