@@ -3,7 +3,7 @@ var STRATEGY_TYPE = "bubble-card-dashboard";
 var DASHBOARD_ELEMENT = "ll-strategy-dashboard-bubble-card-dashboard";
 var VIEW_ELEMENT = "ll-strategy-view-bubble-card-dashboard";
 var EDITOR_ELEMENT = "bubble-card-dashboard-strategy-editor";
-var VERSION = "0.29.0";
+var VERSION = "0.30.0";
 var DEFAULT_MAX_ENTITIES_PER_AREA = 24;
 var DEFAULT_ENABLE_ADVANCED_CONTROLS = true;
 var DEFAULT_ROOM_ORDER = "alphabetical";
@@ -226,6 +226,108 @@ function getRoomHash(area) {
   return `#room-${slugify(area.name || area.area_id)}`;
 }
 
+// src/utils/room-lights.ts
+function getRoomLightChoices(area, entities, devices, hass, options) {
+  const membersById = new Map(entities.map((entity) => [entity.entity_id, entity]));
+  const disabledDevices = new Set(devices.filter((device) => device.disabled_by).map((device) => device.id));
+  const ignored = new Set(options.ignored_entities ?? []);
+  const groupMembers = (id) => hass.states[id]?.attributes.entity_id;
+  const isLocal = (id, ancestors) => {
+    const member = membersById.get(id);
+    if (!member || getDomain(id) !== "light" || member.disabled_by || ignored.has(id) || member.device_id && disabledDevices.has(member.device_id) || !entityBelongsToArea(member, area.area_id, devices) || ancestors.has(id) || !hass.states[id]) return false;
+    const children = groupMembers(id);
+    return !Array.isArray(children) || children.length > 0 && children.every(
+      (child) => typeof child === "string" && isLocal(child, /* @__PURE__ */ new Set([...ancestors, id]))
+    );
+  };
+  return getVisibleAreaEntities(area.area_id, entities, devices, hass, options).filter((entity) => isLocal(entity.entity_id, /* @__PURE__ */ new Set())).sort((a, b) => Number(Array.isArray(groupMembers(b.entity_id))) - Number(Array.isArray(groupMembers(a.entity_id))) || getFriendlyName(a, hass).localeCompare(getFriendlyName(b, hass)) || a.entity_id.localeCompare(b.entity_id));
+}
+function resolveRoomLight(area, choices, options) {
+  const configured = options.room_primary_lights?.[area.area_id];
+  if (configured === null) return void 0;
+  return choices.find((entity) => entity.entity_id === configured) ?? choices[0];
+}
+
+// src/i18n.ts
+var STRINGS = {
+  en: {
+    lights: "Lights",
+    security: "Security",
+    climate: "Climate",
+    batteries: "Batteries",
+    media: "Media",
+    covers: "Covers",
+    scenes: "Scenes",
+    devices: "Devices",
+    rooms: "Rooms",
+    mainLight: "Main light",
+    readings: "Readings",
+    attention: "Needs attention",
+    on: "On",
+    off: "Off",
+    allOn: "All on",
+    allOff: "All off",
+    alarm: "Alarm",
+    locks: "Locks",
+    intrusion: "Intrusion detection",
+    lock: "Lock",
+    unlock: "Unlock",
+    smokeAndLeaks: "Smoke & Leaks",
+    doorsWindowsOpen: "Doors & Windows \u2013 Open",
+    doorsWindowsClosed: "Doors & Windows \u2013 Closed",
+    motionAndPresence: "Motion & Presence",
+    critical: "Critical",
+    low: "Low",
+    ok: "OK",
+    armAway: "Away",
+    armHome: "Home",
+    disarm: "Disarm",
+    noEntities: "No visible entities found for this area."
+  },
+  de: {
+    lights: "Licht",
+    security: "Sicherheit",
+    climate: "Klima",
+    batteries: "Batterien",
+    media: "Medien",
+    covers: "Rollos",
+    scenes: "Szenen",
+    devices: "Ger\xE4te",
+    rooms: "R\xE4ume",
+    mainLight: "Hauptlicht",
+    readings: "Messwerte",
+    attention: "Handlungsbedarf",
+    on: "An",
+    off: "Aus",
+    allOn: "Alle an",
+    allOff: "Alle aus",
+    alarm: "Alarm",
+    locks: "Schl\xF6sser",
+    intrusion: "Einbrucherkennung",
+    lock: "Abschlie\xDFen",
+    unlock: "Aufschlie\xDFen",
+    smokeAndLeaks: "Rauch & Lecks",
+    doorsWindowsOpen: "T\xFCren & Fenster \u2013 Offen",
+    doorsWindowsClosed: "T\xFCren & Fenster \u2013 Geschlossen",
+    motionAndPresence: "Bewegung & Anwesenheit",
+    critical: "Kritisch",
+    low: "Niedrig",
+    ok: "OK",
+    armAway: "Abwesend",
+    armHome: "Zuhause",
+    disarm: "Entsch\xE4rfen",
+    noEntities: "Keine sichtbaren Entit\xE4ten f\xFCr diesen Bereich."
+  }
+};
+function getLanguage(hass) {
+  const raw = (hass.language || hass.locale?.language || "en").toLowerCase();
+  return raw.startsWith("de") ? "de" : "en";
+}
+function createTranslator(hass) {
+  const language = getLanguage(hass);
+  return (key) => STRINGS[language][key] ?? STRINGS.en[key];
+}
+
 // src/editor.ts
 var BOOLEAN_FIELDS = /* @__PURE__ */ new Set([
   "enable_advanced_controls",
@@ -244,6 +346,8 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
   _config = {};
   _hass;
   _areas = [];
+  _entities = [];
+  _devices = [];
   _areasLoaded = false;
   _areasLoading = false;
   _rendered = false;
@@ -271,6 +375,8 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
     try {
       const { areas, devices, entities } = await getRegistries(this._hass);
       this._areas = getActiveAreas(areas, entities, devices);
+      this._entities = entities;
+      this._devices = devices;
       this._areasLoaded = true;
       this.render();
     } catch {
@@ -317,7 +423,7 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
       this.field("Media artwork surfaces", this.toggle("artwork_media_surface", artwork), "Use media artwork as the visual surface when supported by Bubble Card.")
     ].join("");
     const home = [
-      this.field("Contextual hero", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media first</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather first</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Adaptive prioritizes what deserves attention now instead of showing a fixed catalogue."),
+      this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
       this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface."),
       this.field("Profile image", `<input data-field="profile_image" type="text" value="${escapeHtml(this._config.profile_image || "")}" placeholder="/local/profile.jpg">`)
     ].join("");
@@ -346,11 +452,11 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
       .group-label{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--secondary-text-color);margin:18px 4px 2px}.panel{border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color);overflow:hidden}.panel-header{width:100%;display:flex;align-items:center;gap:14px;padding:16px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.panel-header>ha-icon:first-child{color:var(--primary-color)}.panel-heading{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.panel-heading small{font-weight:400;color:var(--secondary-text-color);white-space:normal}.chevron{transition:transform .18s ease}.expanded .chevron{transform:rotate(180deg)}.panel-body{padding:0 16px 16px;border-top:1px solid var(--divider-color)}
       .field{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:20px;align-items:start;padding:15px 0;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 65%,transparent)}.field:last-child{border-bottom:0}.field>label{font-weight:500;padding-top:9px}.control{min-width:0}.hint{font-size:12px;line-height:1.4;color:var(--secondary-text-color);margin-top:7px}input,select{width:100%;box-sizing:border-box;border:1px solid var(--divider-color);border-radius:10px;background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit;padding:10px 12px}
       .switch{display:inline-flex!important;padding:0!important}.switch input{position:absolute;opacity:0;width:1px}.switch span{width:44px;height:24px;border-radius:14px;background:var(--disabled-color);position:relative;transition:.18s}.switch span:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:white;top:3px;left:3px;transition:.18s}.switch input:checked+span{background:var(--primary-color)}.switch input:checked+span:after{transform:translateX(20px)}
-      .room-list{grid-column:1/-1;border:1px solid var(--divider-color);border-radius:12px;overflow:hidden;margin-top:8px}.room-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--divider-color)}.room-row:last-child{border:0}.room-row input{width:auto}.room-name{flex:1}.room-actions{display:flex;gap:6px}.room-actions button{width:34px;height:34px;border:1px solid var(--divider-color);border-radius:9px;background:var(--secondary-background-color);color:inherit}.room-empty{padding:12px;color:var(--secondary-text-color)}
+      .room-list{grid-column:1/-1;border:1px solid var(--divider-color);border-radius:12px;overflow:hidden;margin-top:8px}.room-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--divider-color)}.room-row:last-child{border:0}.room-row input{width:auto}.room-name{flex:1;min-width:0;overflow-wrap:anywhere}.room-light{flex:1 1 11rem;min-width:0}.room-row{flex-wrap:wrap}.room-actions{display:flex;gap:6px}.room-actions button{width:34px;height:34px;border:1px solid var(--divider-color);border-radius:9px;background:var(--secondary-background-color);color:inherit}.room-empty{padding:12px;color:var(--secondary-text-color)}
       @media(max-width:640px){.field{grid-template-columns:1fr;gap:7px}.field>label{padding-top:0}.panel-header{padding:14px}.panel-heading small{font-size:12px}}
     </style><div class="editor"><div class="intro"><h2>Bubble Card Dashboard</h2><p>Adaptive Home Surface \u2014 configure what the household sees, not individual Home Assistant implementation details.</p></div>
       <div class="group-label">Experience</div>${this.panel("appearance", "mdi:palette-outline", "Appearance", "Color, ambience and visual personality", appearance)}${this.panel("home", "mdi:home-lightning-bolt-outline", "Home", "Contextual overview and navigation", home)}
-      <div class="group-label">Spaces & controls</div>${this.panel("rooms", "mdi:floor-plan", "Rooms", "Room visibility, order and popup density", rooms)}${this.panel("summaries", "mdi:view-dashboard-outline", "Global controls", "Lights, security, climate and maintenance", summaries)}
+      <div class="group-label">Spaces & controls</div>${this.panel("rooms", "mdi:floor-plan", "Rooms", "Room visibility, order, main light and popup density", rooms)}${this.panel("summaries", "mdi:view-dashboard-outline", "Global controls", "Lights, security, climate and maintenance", summaries)}
       <div class="group-label">Advanced</div>${this.panel("advanced", "mdi:tune-variant", "Advanced", "Bubble controls and dashboard metadata", advancedBody)}
     </div>`;
     this.querySelectorAll("[data-panel]").forEach((el) => el.addEventListener("click", (event) => this.togglePanel(event.currentTarget.dataset.panel || "")));
@@ -358,6 +464,7 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
       el.addEventListener("change", (event) => this.handleChange(event));
       el.addEventListener("input", (event) => this.handleInput(event));
     });
+    this.querySelectorAll("[data-room-light]").forEach((el) => el.addEventListener("change", (event) => this.handleRoomLight(event)));
     this.querySelectorAll("[data-room-visible]").forEach((el) => el.addEventListener("change", (event) => this.handleRoomVisibility(event)));
     this.querySelectorAll("[data-room-move]").forEach((el) => el.addEventListener("click", (event) => this.handleRoomMove(event)));
   }
@@ -375,7 +482,40 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
     if (!this._areas.length) return `<div class="room-list"><div class="room-empty">No rooms with entities found.</div></div>`;
     const hidden = new Set(this._config.hidden_areas ?? []);
     const ordered = this.orderedAreasForDisplay();
-    return `<div class="room-list">${ordered.map((area, index) => `<div class="room-row"><input type="checkbox" data-room-visible="${escapeHtml(area.area_id)}" ${hidden.has(area.area_id) ? "" : "checked"}><span class="room-name">${escapeHtml(area.name)}</span>${roomOrder === "custom" ? `<span class="room-actions"><button type="button" data-room-move="up" data-area="${escapeHtml(area.area_id)}" ${index === 0 ? "disabled" : ""}>\u2191</button><button type="button" data-room-move="down" data-area="${escapeHtml(area.area_id)}" ${index === ordered.length - 1 ? "disabled" : ""}>\u2193</button></span>` : ""}</div>`).join("")}</div>`;
+    return `<div class="room-list">${ordered.map((area, index) => `<div class="room-row"><input type="checkbox" data-room-visible="${escapeHtml(area.area_id)}" ${hidden.has(area.area_id) ? "" : "checked"}><span class="room-name">${escapeHtml(area.name)}</span>${this.renderRoomLight(area)}${roomOrder === "custom" ? `<span class="room-actions"><button type="button" data-room-move="up" data-area="${escapeHtml(area.area_id)}" ${index === 0 ? "disabled" : ""}>\u2191</button><button type="button" data-room-move="down" data-area="${escapeHtml(area.area_id)}" ${index === ordered.length - 1 ? "disabled" : ""}>\u2193</button></span>` : ""}</div>`).join("")}</div>`;
+  }
+  renderRoomLight(area) {
+    if (!this._hass) return "";
+    const hass = this._hass;
+    const choices = getRoomLightChoices(area, this._entities, this._devices, hass, this._config);
+    if (!choices.length) return "";
+    const german = getLanguage(hass) === "de";
+    const label = german ? "Hauptlicht" : "Main light";
+    const auto = german ? "Automatisch" : "Automatic";
+    const none = german ? "Kein Hauptlicht" : "No shortcut";
+    const configured = this._config.room_primary_lights?.[area.area_id];
+    const valid = choices.some((entity) => entity.entity_id === configured);
+    const options = choices.map(
+      (entity) => `<option value="${escapeHtml(entity.entity_id)}" ${entity.entity_id === configured ? "selected" : ""}>${escapeHtml(getFriendlyName(entity, hass))}</option>`
+    ).join("");
+    return `<select class="room-light" data-room-light="${escapeHtml(area.area_id)}" aria-label="${label}: ${escapeHtml(area.name)}">
+      <option value="" ${!valid && configured !== null ? "selected" : ""}>${label}: ${auto} (${escapeHtml(getFriendlyName(choices[0], hass))})</option>
+      <option value="none" ${configured === null ? "selected" : ""}>${none}</option>
+      ${options}</select>`;
+  }
+  handleRoomLight(event) {
+    const target = event.currentTarget;
+    const area = this._areas.find((candidate) => candidate.area_id === target.dataset.roomLight);
+    if (!area || !this._hass) return;
+    const next = new Map(Object.entries(this._config.room_primary_lights ?? {}));
+    if (!target.value) next.delete(area.area_id);
+    else if (target.value === "none") next.set(area.area_id, null);
+    else {
+      const choices = getRoomLightChoices(area, this._entities, this._devices, this._hass, this._config);
+      if (!choices.some((entity) => entity.entity_id === target.value)) return;
+      next.set(area.area_id, target.value);
+    }
+    this.updateConfig("room_primary_lights", next.size ? Object.fromEntries(next) : void 0);
   }
   handleInput(event) {
     const target = event.target;
@@ -511,7 +651,7 @@ function bubbleLightSurfaceStyles() {
 }
 function bubbleRoomAmbientStyles(lightEntityIds, intensity = "balanced") {
   const ids = JSON.stringify(lightEntityIds);
-  const alpha = intensity === "subtle" ? 0.12 : intensity === "vivid" ? 0.28 : 0.2;
+  const alpha = intensity === "subtle" ? 0.08 : intensity === "vivid" ? 0.28 : 0.14;
   return `
     \${(() => {
       const ids = ${ids};
@@ -853,101 +993,49 @@ function useAdvancedControls(options) {
   return options.enable_advanced_controls ?? DEFAULT_ENABLE_ADVANCED_CONTROLS;
 }
 
-// src/i18n.ts
-var STRINGS = {
-  en: {
-    lights: "Lights",
-    security: "Security",
-    climate: "Climate",
-    batteries: "Batteries",
-    media: "Media",
-    covers: "Covers",
-    scenes: "Scenes",
-    devices: "Devices",
-    rooms: "Rooms",
-    attention: "Needs attention",
-    on: "On",
-    off: "Off",
-    allOn: "All on",
-    allOff: "All off",
-    alarm: "Alarm",
-    locks: "Locks",
-    intrusion: "Intrusion detection",
-    lock: "Lock",
-    unlock: "Unlock",
-    smokeAndLeaks: "Smoke & Leaks",
-    doorsWindowsOpen: "Doors & Windows \u2013 Open",
-    doorsWindowsClosed: "Doors & Windows \u2013 Closed",
-    motionAndPresence: "Motion & Presence",
-    critical: "Critical",
-    low: "Low",
-    ok: "OK",
-    armAway: "Away",
-    armHome: "Home",
-    disarm: "Disarm",
-    noEntities: "No visible entities found for this area."
-  },
-  de: {
-    lights: "Licht",
-    security: "Sicherheit",
-    climate: "Klima",
-    batteries: "Batterien",
-    media: "Medien",
-    covers: "Rollos",
-    scenes: "Szenen",
-    devices: "Ger\xE4te",
-    rooms: "R\xE4ume",
-    attention: "Handlungsbedarf",
-    on: "An",
-    off: "Aus",
-    allOn: "Alle an",
-    allOff: "Alle aus",
-    alarm: "Alarm",
-    locks: "Schl\xF6sser",
-    intrusion: "Einbrucherkennung",
-    lock: "Abschlie\xDFen",
-    unlock: "Aufschlie\xDFen",
-    smokeAndLeaks: "Rauch & Lecks",
-    doorsWindowsOpen: "T\xFCren & Fenster \u2013 Offen",
-    doorsWindowsClosed: "T\xFCren & Fenster \u2013 Geschlossen",
-    motionAndPresence: "Bewegung & Anwesenheit",
-    critical: "Kritisch",
-    low: "Niedrig",
-    ok: "OK",
-    armAway: "Abwesend",
-    armHome: "Zuhause",
-    disarm: "Entsch\xE4rfen",
-    noEntities: "Keine sichtbaren Entit\xE4ten f\xFCr diesen Bereich."
+// src/cards/room-controls.ts
+function buildRoomControls(area, entities, devices, hass, options, t) {
+  const visible = getAreaEntities(area.area_id, entities, devices, hass, options);
+  const primary = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
+  let remaining = Math.max(1, options.max_entities_per_area ?? DEFAULT_MAX_ENTITIES_PER_AREA);
+  const cards = [];
+  if (primary) {
+    cards.push(
+      bubbleSeparator(t("mainLight"), "mdi:lightbulb"),
+      { type: "grid", square: false, columns: 1, cards: [entityToCard(primary, options, hass)] }
+    );
+    remaining -= 1;
   }
-};
-function getLanguage(hass) {
-  const raw = (hass.language || hass.locale?.language || "en").toLowerCase();
-  return raw.startsWith("de") ? "de" : "en";
+  const otherEntities = visible.filter((entity) => entity.entity_id !== primary?.entity_id);
+  for (const group of groupRoomEntities(otherEntities)) {
+    const controls = group.entities.slice(0, remaining);
+    if (!controls.length) continue;
+    remaining -= controls.length;
+    cards.push(bubbleSeparator(t(group.titleKey), group.icon), ...responsiveGrids(controls, options, hass));
+  }
+  const readings = otherEntities.filter((entity) => getDomain(entity.entity_id) === "sensor").slice(0, remaining);
+  if (readings.length) cards.push(
+    bubbleSeparator(t("readings"), "mdi:gauge"),
+    { type: "grid", square: false, columns: 2, cards: readings.map((entity) => entityToCard(entity, options, hass)) }
+  );
+  return cards;
 }
-function createTranslator(hass) {
-  const language = getLanguage(hass);
-  return (key) => STRINGS[language][key] ?? STRINGS.en[key];
+function responsiveGrids(entities, options, hass) {
+  const runs = [];
+  for (const entity of entities) {
+    const presentation = getEntityPresentation(entity, options, hass);
+    const card = entityToCard(entity, options, hass);
+    const current = runs[runs.length - 1];
+    if (current?.presentation === presentation) current.cards.push(card);
+    else runs.push({ presentation, cards: [card] });
+  }
+  return runs.map((run) => ({ type: "grid", square: false, columns: run.presentation === "wide" ? 1 : 2, cards: run.cards }));
 }
 
 // src/views/area-view.ts
 function buildAreaView(area, entities, devices, hass, options) {
-  const roomEntities = getAreaEntities(area.area_id, entities, devices, hass, options).slice(0, options.max_entities_per_area ?? DEFAULT_MAX_ENTITIES_PER_AREA);
   const t = createTranslator(hass);
-  const cards = groupRoomEntities(roomEntities).flatMap((group) => {
-    if (!group.entities.length) return [];
-    const wide = group.entities.filter((entity) => getEntityPresentation(entity, options, hass) === "wide");
-    const compact = group.entities.filter((entity) => getEntityPresentation(entity, options, hass) !== "wide");
-    return [
-      bubbleSeparator(t(group.titleKey), group.icon),
-      ...wide.length ? [{ type: "grid", square: false, columns: 1, cards: wide.map((entity) => entityToCard(entity, options, hass)) }] : [],
-      ...compact.length ? [{ type: "grid", square: false, columns: 2, cards: compact.map((entity) => entityToCard(entity, options, hass)) }] : []
-    ];
-  });
-  const readings = roomEntities.filter((entity) => entity.entity_id.startsWith("sensor."));
-  if (readings.length) {
-    cards.push(bubbleSeparator(t("climate"), "mdi:gauge"));
-    cards.push({ type: "grid", square: false, columns: 2, cards: readings.map((entity) => entityToCard(entity, options, hass)) });
-  }
+  const cards = buildRoomControls(area, entities, devices, hass, options, t);
   return {
     type: "sections",
     max_columns: 2,
@@ -958,7 +1046,7 @@ function buildAreaView(area, entities, devices, hass, options) {
           bubbleSeparator(area.name, area.icon || "mdi:home-outline"),
           cards.length ? { type: "vertical-stack", cards } : {
             type: "markdown",
-            content: "No visible entities found for this area."
+            content: t("noEntities")
           },
           buildFooter([])
         ]
@@ -1029,7 +1117,8 @@ function buildSmartRoomCards(areas, entities, devices, hass, options) {
 function smartRoomCard(area, entities, devices, hass, options) {
   const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
   const lightIds = areaEntities.filter((entity) => getDomain(entity.entity_id) === "light").map((entity) => entity.entity_id);
-  const statusEntities = findRoomStatusEntities(areaEntities, hass);
+  const light = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
+  const statusEntities = findRoomStatusEntities(areaEntities, hass, light);
   const ambient = options.ambient_room_colors ?? true;
   const intensity = options.visual_intensity ?? "balanced";
   return {
@@ -1052,12 +1141,11 @@ function smartRoomCard(area, entities, devices, hass, options) {
     } : {}
   };
 }
-function findRoomStatusEntities(entities, hass) {
+function findRoomStatusEntities(entities, hass, light) {
   const findByDeviceClass = (domain, deviceClasses) => entities.find((entity) => {
     const state = hass.states[entity.entity_id];
     return getDomain(entity.entity_id) === domain && deviceClasses.includes(String(state?.attributes.device_class || ""));
   });
-  const light = entities.find((entity) => getDomain(entity.entity_id) === "light");
   const temperature = findByDeviceClass("sensor", ["temperature"]);
   const contact = findByDeviceClass("binary_sensor", ["door", "window", "opening"]);
   const presence = findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]);
@@ -1067,7 +1155,7 @@ function roomStatusSubButton(entity) {
   const domain = getDomain(entity.entity_id);
   return {
     entity: entity.entity_id,
-    show_state: domain === "sensor" || domain === "binary_sensor",
+    show_state: true,
     show_name: false,
     show_background: true,
     state_background: domain !== "sensor",
@@ -1115,7 +1203,10 @@ function buildHomeAttention(areas, entities, devices, hass, options, t) {
             button_type: "state",
             name,
             entity: condition.entity,
-            ...urgent ? { icon: "mdi:alert" } : {},
+            ...urgent ? {
+              icon: "mdi:alert",
+              styles: "ha-card { --bubble-button-icon-background-color: color-mix(in srgb, var(--error-color, #db4437) 22%, transparent); }"
+            } : {},
             show_state: true,
             button_action: { tap_action: { action: "more-info" }, hold_action: { action: "more-info" } }
           }
@@ -1550,18 +1641,20 @@ function buildHomeView(areas, entities, devices, hass, options) {
   }
   return { type: "sections", max_columns: 2, sections: [{ type: "grid", cards: [
     buildTopNavigation(hass, options),
-    ...attention ? [attention] : [],
-    ...buildAdaptiveHomeSurface(hass, options),
     ...activeSummaries.length ? responsiveCards(
       { type: "vertical-stack", cards: summaryRows },
       buildSummaryNavigation(activeSummaries, t)
     ) : [],
+    ...attention ? [attention] : [],
     ...roomCards.length ? [
       bubbleSeparator(t("rooms"), "mdi:floor-plan"),
       ...responsiveCards(
         { type: "grid", square: false, columns: 1, cards: roomCards },
         { type: "grid", square: false, columns: 2, cards: roomCards }
-      ),
+      )
+    ] : [],
+    ...buildAdaptiveHomeSurface(hass, options),
+    ...roomCards.length ? [
       bubblePopup({
         hash: ROOMS_POPUP_HASH,
         name: t("rooms"),
@@ -1615,38 +1708,9 @@ function vacuumCard(entity) {
   ] }] } };
 }
 function buildRoomPopup(area, entities, devices, hass, options, t) {
-  const areaEntities = getAreaEntities(area.area_id, entities, devices, hass, options);
-  const max = options.max_entities_per_area ?? DEFAULT_MAX_ENTITIES_PER_AREA;
-  let remaining = max;
-  const groups = groupRoomEntities(areaEntities).map((group) => {
-    const visible = group.entities.slice(0, remaining);
-    remaining -= visible.length;
-    return { ...group, entities: visible };
-  });
-  const cards = [];
-  groups.forEach((group) => {
-    if (!group.entities.length) return;
-    cards.push(bubbleSeparator(t(group.titleKey), group.icon));
-    cards.push(...buildResponsiveEntityGrids(group.entities, options, hass));
-  });
-  const readings = areaEntities.filter((entity) => entity.entity_id.startsWith("sensor.")).slice(0, Math.max(0, remaining));
-  if (readings.length) {
-    cards.push(bubbleSeparator(t("climate"), "mdi:gauge"));
-    cards.push({ type: "grid", square: false, columns: 2, cards: readings.map((entity) => entityToCard(entity, options, hass)) });
-  }
+  const cards = buildRoomControls(area, entities, devices, hass, options, t);
   if (!cards.length) cards.push({ type: "markdown", content: t("noEntities") });
   return bubblePopup({ hash: getRoomHash(area), name: area.name, icon: area.icon || "mdi:home-outline", cards });
-}
-function buildResponsiveEntityGrids(entities, options, hass) {
-  const runs = [];
-  entities.forEach((entity) => {
-    const presentation = getEntityPresentation(entity, options, hass);
-    const card = entityToCard(entity, options, hass);
-    const current = runs[runs.length - 1];
-    if (current?.presentation === presentation) current.cards.push(card);
-    else runs.push({ presentation, cards: [card] });
-  });
-  return runs.map((run) => ({ type: "grid", square: false, columns: run.presentation === "wide" ? 1 : 2, cards: run.cards }));
 }
 
 // src/strategies.ts
