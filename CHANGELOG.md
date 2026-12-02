@@ -2,6 +2,12 @@
 
 All notable changes to Bubble Card Dashboard Strategy are documented here.
 
+## [0.31.0]
+
+- Replace tall Home room tiles with single-line room rows, in one column on narrow displays and two on wider displays.
+- Keep a separate main-light toggle at the right; show one contact indicator only while a room door or window is open.
+- Keep room measurements and detailed controls inside the existing room pop-ups.
+
 ## [0.30.0]
 
 - Keep room and overview shortcuts above changing media and weather cards.
@@ -122,3 +128,4 @@ All notable changes to Bubble Card Dashboard Strategy are documented here.
 [0.25.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.25.0
 [0.29.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.29.0
 [0.30.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.30.0
+[0.31.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.31.0

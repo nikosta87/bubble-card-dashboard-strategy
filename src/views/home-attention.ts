@@ -3,8 +3,9 @@ import type { Translator } from "../i18n";
 import type { HassArea, HassDevice, HassEntity, HomeAssistant, LovelaceCard, StrategyConfig } from "../types";
 import { getDomain, getFriendlyName, getVisibleAreaEntities } from "../utils/entities";
 
+import { isRoomContact } from "../utils/room-status";
+
 const HAZARDS = new Set(["smoke", "gas", "carbon_monoxide", "moisture"]);
-const CONTACTS = new Set(["door", "window", "opening", "garage_door"]);
 
 type StateCondition = { condition: "state"; entity: string; state: string };
 
@@ -21,7 +22,7 @@ export function buildHomeAttention(
       const deviceClass = String(hass.states[id]?.attributes.device_class ?? "");
       const alarm = domain === "alarm_control_panel";
       const hazard = domain === "binary_sensor" && HAZARDS.has(deviceClass);
-      const contact = domain === "binary_sensor" && CONTACTS.has(deviceClass);
+      const contact = isRoomContact(id, deviceClass);
       if ((!alarm && !hazard && !contact) || seen.has(id)) return [];
       seen.add(id);
       const condition: StateCondition = { condition: "state", entity: id, state: alarm ? "triggered" : "on" };
