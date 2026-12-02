@@ -1,24 +1,54 @@
-import { DEFAULT_MAX_ENTITIES_PER_AREA } from "../constants";
+import { DEFAULT_MAX_ENTITIES_PER_AREA, ROOMS_POPUP_HASH } from "../constants";
 import type { HassArea,HassDevice,HassEntity,HomeAssistant,LovelaceCard,StrategyConfig } from "../types";
-import { bubblePopup,bubbleSeparator,buildFooter } from "../cards/common";
+import { bubblePopup,bubbleSeparator,buildFooter,buttonToHash } from "../cards/common";
 import { mediaPlayerToCard } from "../cards/media-player";
 import { entityToCard,getEntityPresentation,groupRoomEntities,type EntityPresentation } from "../cards/entity-cards";
 import { buildTopNavigation } from "../cards/navigation";
 import { buildSmartRoomCards } from "../cards/room-cards";
 import { createTranslator,type Translator } from "../i18n";
 import { findFirstStateEntity,findLastUsedMediaPlayer,findStateEntities,getAreaEntities,getRoomHash } from "../utils/entities";
+import { buildHomeAttention } from "./home-attention";
 import { buildSummaryNavigation,buildSummaryPopups,getActiveSummaries } from "./summaries";
 
 export function buildHomeView(areas:HassArea[],entities:HassEntity[],devices:HassDevice[],hass:HomeAssistant,options:StrategyConfig) {
   const t=createTranslator(hass); const activeSummaries=getActiveSummaries(areas,entities,devices,hass,options);
+  const roomCards = buildSmartRoomCards(areas, entities, devices, hass, options);
+  const attention = buildHomeAttention(areas, entities, devices, hass, options, t);
+  const summaryRows = [];
+  for (let i = 0; i < activeSummaries.length; i += 2) {
+    summaryRows.push(buildSummaryNavigation(activeSummaries.slice(i, i + 2), t));
+  }
   return {type:"sections",max_columns:2,sections:[{type:"grid",cards:[
-    buildTopNavigation(hass,options),...buildAdaptiveHomeSurface(hass,options),
-    ...(activeSummaries.length?[buildSummaryNavigation(activeSummaries,t)]:[]),
-    bubbleSeparator(t("rooms"),"mdi:floor-plan"),
-    {type:"grid",square:false,columns:2,cards:buildSmartRoomCards(areas,entities,devices,hass,options)},
-    ...areas.map(area=>buildRoomPopup(area,entities,devices,hass,options,t)),
-    ...buildSummaryPopups(activeSummaries,hass,options,t),buildFooter(areas,t("rooms")),
+    buildTopNavigation(hass,options),
+    ...(attention ? [attention] : []),
+    ...buildAdaptiveHomeSurface(hass,options),
+    ...(activeSummaries.length ? responsiveCards(
+      { type: "vertical-stack", cards: summaryRows },
+      buildSummaryNavigation(activeSummaries, t),
+    ) : []),
+    ...(roomCards.length ? [
+      bubbleSeparator(t("rooms"),"mdi:floor-plan"),
+      ...responsiveCards(
+        { type: "grid", square: false, columns: 1, cards: roomCards },
+        { type: "grid", square: false, columns: 2, cards: roomCards },
+      ),
+      bubblePopup({
+        hash: ROOMS_POPUP_HASH, name: t("rooms"), icon: "mdi:floor-plan",
+        cards: areas.map(area => buttonToHash(area.name, area.icon || "mdi:home-outline", getRoomHash(area))),
+      }),
+      ...areas.map(area=>buildRoomPopup(area,entities,devices,hass,options,t)),
+    ] : []),
+    ...buildSummaryPopups(activeSummaries,hass,options,t),
+    ...(roomCards.length ? [buildFooter(areas,t("rooms"))] : []),
   ]}]};
+}
+
+/** Home Assistant evaluates screen visibility live, including after rotation. */
+function responsiveCards(compact: LovelaceCard, wide: LovelaceCard): LovelaceCard[] {
+  return [
+    { ...compact, visibility: [{ condition: "screen", media_query: "(width < 700px)" }] },
+    { ...wide, visibility: [{ condition: "screen", media_query: "(width >= 700px)" }] },
+  ];
 }
 
 /** Home is attention based: one hero first, then only exceptional active context. */

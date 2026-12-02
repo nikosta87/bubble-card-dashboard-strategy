@@ -22,7 +22,7 @@ This project is built for people who want a clean Bubble Card dashboard without 
 
 - Home Assistant with dashboard strategy support
 - Home Assistant 2026.5 or newer for native Community dashboards discovery
-- [Bubble Card](https://github.com/Clooos/Bubble-Card) 3.2.0 or newer installed
+- [Bubble Card](https://github.com/Clooos/Bubble-Card) 3.4.1 or newer for header-only pop-up swipes. Use [3.4.3 or newer](https://github.com/Clooos/Bubble-Card/releases/tag/v3.4.3) with Home Assistant 2026.11 to avoid blocked pop-up interaction
 - [auto-entities](https://github.com/thomasloven/lovelace-auto-entities) installed for the status-grouped summaries (Lights, Security, Batteries)
 - [card-mod](https://github.com/thomasloven/lovelace-card-mod) installed if you want all Home overview cards to use the same fixed height
 - Areas configured in Home Assistant
@@ -32,7 +32,14 @@ Bubble Card is required. This strategy generates `custom:bubble-card` cards, but
 
 ## Installation
 
-### HACS Custom Repository
+### Marketplace (Home Assistant 2026.11+)
+
+Open **Settings → Marketplace → Add from link** and paste
+`https://github.com/nikosta87/bubble-card-dashboard-strategy`. Select the dashboard plugin and install it. If you already added the repository in HACS before upgrading, look for it under **Installed**.
+
+[Open the custom repository in Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=nikosta87&repository=bubble-card-dashboard-strategy&category=plugin).
+
+### HACS Custom Repository (older Home Assistant versions)
 
 1. Open Home Assistant.
 2. Go to **HACS**.
@@ -204,12 +211,7 @@ Open the dashboard, click the edit pencil, then open the dashboard edit dialog. 
 
 ### Smart Room Cards
 
-Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. When matching entities are available, the card automatically adds live sub-buttons for:
-
-- temperature
-- motion, occupancy, or presence
-- door or window contacts
-- a room light
+Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. When available, the first visible room light has its own toggle (hold for details), next to the room temperature and either a contact or presence indicator. The Home room grid uses one column on narrow displays and two on wider displays. The Rooms button in the footer opens the full room list.
 
 Detection uses Home Assistant area assignments and device classes, so entities do not need special names. Room visibility and ordering continue to use the existing room settings in the graphical editor.
 
@@ -234,7 +236,11 @@ Media players are generated exclusively as Bubble Card media-player cards while 
 
 ### Summary Navigation
 
-The Home screen displays enabled summaries as one compact Bubble Card `sub-buttons` row. Each chip opens the corresponding generated pop-up for Lights, Security, Climate, or Batteries. Summary visibility remains configurable in the dashboard editor.
+The Home screen displays enabled summaries as compact Bubble Card `sub-buttons`, in rows of two on narrow screens. Each chip opens the corresponding generated pop-up for Lights, Security, Climate, or Batteries. Summary visibility remains configurable in the dashboard editor.
+
+### Home Attention
+
+Home shows a live, read-only alert for open contacts, active smoke, gas, carbon monoxide or leak sensors, and triggered alarm panels in visible rooms. The section is hidden if nothing needs attention and follows the editor's Security summary visibility setting.
 
 ## How It Works
 
@@ -246,7 +252,7 @@ The generated dashboard uses Bubble Card pop-ups:
 
 - `#rooms` opens the room overview
 - `#room-{room-name}` opens a generated room detail pop-up
-- generated pop-ups use Bubble Card 3.2 adaptive dialogs and performance mode
+- generated pop-ups use Bubble Card adaptive dialogs, performance mode, and header-only swipe to close
 
 ## Development
 

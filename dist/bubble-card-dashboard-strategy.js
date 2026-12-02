@@ -3,7 +3,7 @@ var STRATEGY_TYPE = "bubble-card-dashboard";
 var DASHBOARD_ELEMENT = "ll-strategy-dashboard-bubble-card-dashboard";
 var VIEW_ELEMENT = "ll-strategy-view-bubble-card-dashboard";
 var EDITOR_ELEMENT = "bubble-card-dashboard-strategy-editor";
-var VERSION = "0.28.0";
+var VERSION = "0.29.0";
 var DEFAULT_MAX_ENTITIES_PER_AREA = 24;
 var DEFAULT_ENABLE_ADVANCED_CONTROLS = true;
 var DEFAULT_ROOM_ORDER = "alphabetical";
@@ -569,6 +569,17 @@ function bubblePopup(config) {
 function bubbleSeparator(name, icon) {
   return { type: "custom:bubble-card", card_type: "separator", name, icon };
 }
+function buttonToHash(name, icon, hash, entity) {
+  return {
+    type: "custom:bubble-card",
+    card_type: "button",
+    button_type: "name",
+    name,
+    icon,
+    entity,
+    button_action: { tap_action: { action: "navigate", navigation_path: hash } }
+  };
+}
 function buildFooter(areas, roomsLabel = "Rooms") {
   const group = [
     {
@@ -578,7 +589,7 @@ function buildFooter(areas, roomsLabel = "Rooms") {
       fill_width: true,
       tap_action: { action: "navigate", navigation_path: ROOMS_POPUP_HASH }
     },
-    ...areas.slice(0, 4).map((area) => ({
+    ...areas.slice(0, 2).map((area) => ({
       name: area.name,
       icon: area.icon || "mdi:home-outline",
       show_name: false,
@@ -854,6 +865,7 @@ var STRINGS = {
     scenes: "Scenes",
     devices: "Devices",
     rooms: "Rooms",
+    attention: "Needs attention",
     on: "On",
     off: "Off",
     allOn: "All on",
@@ -885,6 +897,7 @@ var STRINGS = {
     scenes: "Szenen",
     devices: "Ger\xE4te",
     rooms: "R\xE4ume",
+    attention: "Handlungsbedarf",
     on: "An",
     off: "Aus",
     allOn: "Alle an",
@@ -959,9 +972,8 @@ function buildTopNavigation(hass, options) {
   return {
     type: "horizontal-stack",
     cards: [
-      subButtonBar([profileSubButton(hass, options)], "flex-start"),
-      subButtonBar([], "center"),
-      subButtonBar([navigationSubButton("", "mdi:cog", "/config/dashboard")], "flex-end")
+      subButtonBar([profileSubButton(hass, options)], "start"),
+      subButtonBar([navigationSubButton("", "mdi:cog", "/config/dashboard")], "end")
     ]
   };
 }
@@ -1045,14 +1057,11 @@ function findRoomStatusEntities(entities, hass) {
     const state = hass.states[entity.entity_id];
     return getDomain(entity.entity_id) === domain && deviceClasses.includes(String(state?.attributes.device_class || ""));
   });
-  const lights = entities.filter((entity) => getDomain(entity.entity_id) === "light");
-  const candidates = [
-    findByDeviceClass("sensor", ["temperature"]),
-    findByDeviceClass("binary_sensor", ["door", "window", "opening"]),
-    findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]),
-    lights[0]
-  ];
-  return candidates.filter((entity) => Boolean(entity)).slice(0, 2);
+  const light = entities.find((entity) => getDomain(entity.entity_id) === "light");
+  const temperature = findByDeviceClass("sensor", ["temperature"]);
+  const contact = findByDeviceClass("binary_sensor", ["door", "window", "opening"]);
+  const presence = findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]);
+  return [light, temperature, contact ?? presence].filter((entity) => Boolean(entity));
 }
 function roomStatusSubButton(entity) {
   const domain = getDomain(entity.entity_id);
@@ -1064,7 +1073,55 @@ function roomStatusSubButton(entity) {
     state_background: domain !== "sensor",
     light_background: domain === "light",
     fill_width: false,
+    ...domain === "light" ? { icon: "mdi:lightbulb", hold_action: { action: "more-info" } } : {},
     tap_action: { action: domain === "light" ? "toggle" : "more-info" }
+  };
+}
+
+// src/views/home-attention.ts
+var HAZARDS = /* @__PURE__ */ new Set(["smoke", "gas", "carbon_monoxide", "moisture"]);
+var CONTACTS = /* @__PURE__ */ new Set(["door", "window", "opening", "garage_door"]);
+function buildHomeAttention(areas, entities, devices, hass, options, t) {
+  if (options.show_security_summary === false) return;
+  const seen = /* @__PURE__ */ new Set();
+  const entries = areas.filter((area) => !(options.hidden_areas ?? []).includes(area.area_id)).flatMap(
+    (area) => getVisibleAreaEntities(area.area_id, entities, devices, hass, options).flatMap((entity) => {
+      const id = entity.entity_id;
+      const domain = getDomain(id);
+      const deviceClass = String(hass.states[id]?.attributes.device_class ?? "");
+      const alarm = domain === "alarm_control_panel";
+      const hazard = domain === "binary_sensor" && HAZARDS.has(deviceClass);
+      const contact = domain === "binary_sensor" && CONTACTS.has(deviceClass);
+      if (!alarm && !hazard && !contact || seen.has(id)) return [];
+      seen.add(id);
+      const condition = { condition: "state", entity: id, state: alarm ? "triggered" : "on" };
+      return [{ condition, name: `${area.name}: ${getFriendlyName(entity, hass)}`, urgent: alarm || hazard }];
+    })
+  ).sort((a, b) => Number(b.urgent) - Number(a.urgent));
+  if (!entries.length) return;
+  return {
+    type: "conditional",
+    conditions: [{ condition: "or", conditions: entries.map((entry) => entry.condition) }],
+    card: {
+      type: "vertical-stack",
+      cards: [
+        bubbleSeparator(t("attention"), "mdi:alert-circle-outline"),
+        ...entries.map(({ condition, name, urgent }) => ({
+          type: "conditional",
+          conditions: [condition],
+          card: {
+            type: "custom:bubble-card",
+            card_type: "button",
+            button_type: "state",
+            name,
+            entity: condition.entity,
+            ...urgent ? { icon: "mdi:alert" } : {},
+            show_state: true,
+            button_action: { tap_action: { action: "more-info" }, hold_action: { action: "more-info" } }
+          }
+        }))
+      ]
+    }
   };
 }
 
@@ -1485,16 +1542,43 @@ function buildBatteryCards(options, t) {
 function buildHomeView(areas, entities, devices, hass, options) {
   const t = createTranslator(hass);
   const activeSummaries = getActiveSummaries(areas, entities, devices, hass, options);
+  const roomCards = buildSmartRoomCards(areas, entities, devices, hass, options);
+  const attention = buildHomeAttention(areas, entities, devices, hass, options, t);
+  const summaryRows = [];
+  for (let i = 0; i < activeSummaries.length; i += 2) {
+    summaryRows.push(buildSummaryNavigation(activeSummaries.slice(i, i + 2), t));
+  }
   return { type: "sections", max_columns: 2, sections: [{ type: "grid", cards: [
     buildTopNavigation(hass, options),
+    ...attention ? [attention] : [],
     ...buildAdaptiveHomeSurface(hass, options),
-    ...activeSummaries.length ? [buildSummaryNavigation(activeSummaries, t)] : [],
-    bubbleSeparator(t("rooms"), "mdi:floor-plan"),
-    { type: "grid", square: false, columns: 2, cards: buildSmartRoomCards(areas, entities, devices, hass, options) },
-    ...areas.map((area) => buildRoomPopup(area, entities, devices, hass, options, t)),
+    ...activeSummaries.length ? responsiveCards(
+      { type: "vertical-stack", cards: summaryRows },
+      buildSummaryNavigation(activeSummaries, t)
+    ) : [],
+    ...roomCards.length ? [
+      bubbleSeparator(t("rooms"), "mdi:floor-plan"),
+      ...responsiveCards(
+        { type: "grid", square: false, columns: 1, cards: roomCards },
+        { type: "grid", square: false, columns: 2, cards: roomCards }
+      ),
+      bubblePopup({
+        hash: ROOMS_POPUP_HASH,
+        name: t("rooms"),
+        icon: "mdi:floor-plan",
+        cards: areas.map((area) => buttonToHash(area.name, area.icon || "mdi:home-outline", getRoomHash(area)))
+      }),
+      ...areas.map((area) => buildRoomPopup(area, entities, devices, hass, options, t))
+    ] : [],
     ...buildSummaryPopups(activeSummaries, hass, options, t),
-    buildFooter(areas, t("rooms"))
+    ...roomCards.length ? [buildFooter(areas, t("rooms"))] : []
   ] }] };
+}
+function responsiveCards(compact, wide) {
+  return [
+    { ...compact, visibility: [{ condition: "screen", media_query: "(width < 700px)" }] },
+    { ...wide, visibility: [{ condition: "screen", media_query: "(width >= 700px)" }] }
+  ];
 }
 function buildAdaptiveHomeSurface(hass, options) {
   const weather = findFirstStateEntity(hass, ["weather"]);

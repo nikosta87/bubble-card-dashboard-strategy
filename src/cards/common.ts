@@ -58,7 +58,7 @@ export function buildFooter(areas: HassArea[], roomsLabel = "Rooms"): LovelaceCa
       fill_width: true,
       tap_action: { action: "navigate", navigation_path: ROOMS_POPUP_HASH },
     },
-    ...areas.slice(0, 4).map((area) => ({
+    ...areas.slice(0, 2).map((area) => ({
       name: area.name,
       icon: area.icon || "mdi:home-outline",
       show_name: false,

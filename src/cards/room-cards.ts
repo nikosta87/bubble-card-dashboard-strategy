@@ -17,9 +17,7 @@ function smartRoomCard(
   const ambient = options.ambient_room_colors ?? true;
   const intensity = options.visual_intensity ?? "balanced";
 
-  // Room tiles are navigation surfaces, not miniature device cards. They remain
-  // stable when the first entity in an area changes and expose only two useful
-  // facts. Device interaction belongs in the room popup.
+  // The card opens the room. One reserved shortcut controls a light directly.
   return {
     type: "custom:bubble-card",
     card_type: "button",
@@ -46,14 +44,11 @@ function findRoomStatusEntities(entities: HassEntity[], hass: HomeAssistant): Ha
     const state = hass.states[entity.entity_id];
     return getDomain(entity.entity_id) === domain && deviceClasses.includes(String(state?.attributes.device_class || ""));
   });
-  const lights = entities.filter((entity) => getDomain(entity.entity_id) === "light");
-  const candidates = [
-    findByDeviceClass("sensor", ["temperature"]),
-    findByDeviceClass("binary_sensor", ["door", "window", "opening"]),
-    findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]),
-    lights[0],
-  ];
-  return candidates.filter((entity): entity is HassEntity => Boolean(entity)).slice(0, 2);
+  const light = entities.find((entity) => getDomain(entity.entity_id) === "light");
+  const temperature = findByDeviceClass("sensor", ["temperature"]);
+  const contact = findByDeviceClass("binary_sensor", ["door", "window", "opening"]);
+  const presence = findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]);
+  return [light, temperature, contact ?? presence].filter((entity): entity is HassEntity => Boolean(entity));
 }
 
 function roomStatusSubButton(entity: HassEntity): LovelaceCard {
@@ -66,6 +61,7 @@ function roomStatusSubButton(entity: HassEntity): LovelaceCard {
     state_background: domain !== "sensor",
     light_background: domain === "light",
     fill_width: false,
+    ...(domain === "light" ? { icon: "mdi:lightbulb", hold_action: { action: "more-info" } } : {}),
     tap_action: { action: domain === "light" ? "toggle" : "more-info" },
   };
 }
