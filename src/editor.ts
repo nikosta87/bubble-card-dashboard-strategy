@@ -2,9 +2,11 @@ import {
   DEFAULT_BATTERY_CRITICAL_BELOW, DEFAULT_BATTERY_LOW_BELOW, DEFAULT_ENABLE_ADVANCED_CONTROLS,
   DEFAULT_HIDE_MOBILE_APP_BATTERIES, DEFAULT_MAX_ENTITIES_PER_AREA, DEFAULT_ROOM_ORDER, DEFAULT_SHOW_ALARM_CONTROLS,
 } from "./constants";
-import type { HassArea, HomeAssistant, RoomOrder, StrategyConfig, ThemeGrouping } from "./types";
+import type { HassArea, HassDevice, HassEntity, HomeAssistant, RoomOrder, StrategyConfig, ThemeGrouping } from "./types";
 import { getRegistries } from "./registry";
-import { getActiveAreas, sortAreas } from "./utils/entities";
+import { getActiveAreas, getFriendlyName, sortAreas } from "./utils/entities";
+import { getRoomLightChoices } from "./utils/room-lights";
+import { getLanguage } from "./i18n";
 import { clampNumber, escapeHtml } from "./utils/format";
 
 const BOOLEAN_FIELDS = new Set([
@@ -18,6 +20,8 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
   private _config: StrategyConfig = {};
   private _hass?: HomeAssistant;
   private _areas: HassArea[] = [];
+  private _entities: HassEntity[] = [];
+  private _devices: HassDevice[] = [];
   private _areasLoaded = false;
   private _areasLoading = false;
   private _rendered = false;
@@ -47,6 +51,8 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
     try {
       const { areas, devices, entities } = await getRegistries(this._hass);
       this._areas = getActiveAreas(areas, entities, devices);
+      this._entities = entities;
+      this._devices = devices;
       this._areasLoaded = true;
       this.render();
     } catch { /* retry on the next hass update */ }
@@ -98,7 +104,7 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
     ].join("");
 
     const home = [
-      this.field("Contextual hero", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media first</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather first</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Adaptive prioritizes what deserves attention now instead of showing a fixed catalogue."),
+      this.field("Contextual hero", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media first</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather first</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
       this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface."),
       this.field("Profile image", `<input data-field="profile_image" type="text" value="${escapeHtml(this._config.profile_image || "")}" placeholder="/local/profile.jpg">`),
     ].join("");
@@ -131,16 +137,17 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
       .group-label{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--secondary-text-color);margin:18px 4px 2px}.panel{border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color);overflow:hidden}.panel-header{width:100%;display:flex;align-items:center;gap:14px;padding:16px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.panel-header>ha-icon:first-child{color:var(--primary-color)}.panel-heading{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}.panel-heading small{font-weight:400;color:var(--secondary-text-color);white-space:normal}.chevron{transition:transform .18s ease}.expanded .chevron{transform:rotate(180deg)}.panel-body{padding:0 16px 16px;border-top:1px solid var(--divider-color)}
       .field{display:grid;grid-template-columns:minmax(180px,240px) 1fr;gap:20px;align-items:start;padding:15px 0;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 65%,transparent)}.field:last-child{border-bottom:0}.field>label{font-weight:500;padding-top:9px}.control{min-width:0}.hint{font-size:12px;line-height:1.4;color:var(--secondary-text-color);margin-top:7px}input,select{width:100%;box-sizing:border-box;border:1px solid var(--divider-color);border-radius:10px;background:var(--secondary-background-color);color:var(--primary-text-color);font:inherit;padding:10px 12px}
       .switch{display:inline-flex!important;padding:0!important}.switch input{position:absolute;opacity:0;width:1px}.switch span{width:44px;height:24px;border-radius:14px;background:var(--disabled-color);position:relative;transition:.18s}.switch span:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:white;top:3px;left:3px;transition:.18s}.switch input:checked+span{background:var(--primary-color)}.switch input:checked+span:after{transform:translateX(20px)}
-      .room-list{grid-column:1/-1;border:1px solid var(--divider-color);border-radius:12px;overflow:hidden;margin-top:8px}.room-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--divider-color)}.room-row:last-child{border:0}.room-row input{width:auto}.room-name{flex:1}.room-actions{display:flex;gap:6px}.room-actions button{width:34px;height:34px;border:1px solid var(--divider-color);border-radius:9px;background:var(--secondary-background-color);color:inherit}.room-empty{padding:12px;color:var(--secondary-text-color)}
+      .room-list{grid-column:1/-1;border:1px solid var(--divider-color);border-radius:12px;overflow:hidden;margin-top:8px}.room-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--divider-color)}.room-row:last-child{border:0}.room-row input{width:auto}.room-name{flex:1;min-width:0;overflow-wrap:anywhere}.room-light{flex:1 1 11rem;min-width:0}.room-row{flex-wrap:wrap}.room-actions{display:flex;gap:6px}.room-actions button{width:34px;height:34px;border:1px solid var(--divider-color);border-radius:9px;background:var(--secondary-background-color);color:inherit}.room-empty{padding:12px;color:var(--secondary-text-color)}
       @media(max-width:640px){.field{grid-template-columns:1fr;gap:7px}.field>label{padding-top:0}.panel-header{padding:14px}.panel-heading small{font-size:12px}}
     </style><div class="editor"><div class="intro"><h2>Bubble Card Dashboard</h2><p>Adaptive Home Surface — configure what the household sees, not individual Home Assistant implementation details.</p></div>
       <div class="group-label">Experience</div>${this.panel("appearance","mdi:palette-outline","Appearance","Color, ambience and visual personality",appearance)}${this.panel("home","mdi:home-lightning-bolt-outline","Home","Contextual overview and navigation",home)}
-      <div class="group-label">Spaces & controls</div>${this.panel("rooms","mdi:floor-plan","Rooms","Room visibility, order and popup density",rooms)}${this.panel("summaries","mdi:view-dashboard-outline","Global controls","Lights, security, climate and maintenance",summaries)}
+      <div class="group-label">Spaces & controls</div>${this.panel("rooms","mdi:floor-plan","Rooms","Room visibility, order, main light and popup density",rooms)}${this.panel("summaries","mdi:view-dashboard-outline","Global controls","Lights, security, climate and maintenance",summaries)}
       <div class="group-label">Advanced</div>${this.panel("advanced","mdi:tune-variant","Advanced","Bubble controls and dashboard metadata",advancedBody)}
     </div>`;
 
     this.querySelectorAll("[data-panel]").forEach((el) => el.addEventListener("click", (event) => this.togglePanel((event.currentTarget as HTMLElement).dataset.panel || "")));
     this.querySelectorAll("[data-field]").forEach((el) => { el.addEventListener("change", (event) => this.handleChange(event)); el.addEventListener("input", (event) => this.handleInput(event)); });
+    this.querySelectorAll("[data-room-light]").forEach((el) => el.addEventListener("change", (event) => this.handleRoomLight(event)));
     this.querySelectorAll("[data-room-visible]").forEach((el) => el.addEventListener("change", (event) => this.handleRoomVisibility(event)));
     this.querySelectorAll("[data-room-move]").forEach((el) => el.addEventListener("click", (event) => this.handleRoomMove(event)));
   }
@@ -157,7 +164,42 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
     if (!this._areas.length) return `<div class="room-list"><div class="room-empty">No rooms with entities found.</div></div>`;
     const hidden = new Set(this._config.hidden_areas ?? []);
     const ordered = this.orderedAreasForDisplay();
-    return `<div class="room-list">${ordered.map((area,index) => `<div class="room-row"><input type="checkbox" data-room-visible="${escapeHtml(area.area_id)}" ${hidden.has(area.area_id) ? "" : "checked"}><span class="room-name">${escapeHtml(area.name)}</span>${roomOrder === "custom" ? `<span class="room-actions"><button type="button" data-room-move="up" data-area="${escapeHtml(area.area_id)}" ${index===0?"disabled":""}>↑</button><button type="button" data-room-move="down" data-area="${escapeHtml(area.area_id)}" ${index===ordered.length-1?"disabled":""}>↓</button></span>`:""}</div>`).join("")}</div>`;
+    return `<div class="room-list">${ordered.map((area,index) => `<div class="room-row"><input type="checkbox" data-room-visible="${escapeHtml(area.area_id)}" ${hidden.has(area.area_id) ? "" : "checked"}><span class="room-name">${escapeHtml(area.name)}</span>${this.renderRoomLight(area)}${roomOrder === "custom" ? `<span class="room-actions"><button type="button" data-room-move="up" data-area="${escapeHtml(area.area_id)}" ${index===0?"disabled":""}>↑</button><button type="button" data-room-move="down" data-area="${escapeHtml(area.area_id)}" ${index===ordered.length-1?"disabled":""}>↓</button></span>`:""}</div>`).join("")}</div>`;
+  }
+
+  private renderRoomLight(area: HassArea): string {
+    if (!this._hass) return "";
+    const hass = this._hass;
+    const choices = getRoomLightChoices(area, this._entities, this._devices, hass, this._config);
+    if (!choices.length) return "";
+    const german = getLanguage(hass) === "de";
+    const label = german ? "Hauptlicht" : "Main light";
+    const auto = german ? "Automatisch" : "Automatic";
+    const none = german ? "Kein Hauptlicht" : "No shortcut";
+    const configured = this._config.room_primary_lights?.[area.area_id];
+    const valid = choices.some(entity => entity.entity_id === configured);
+    const options = choices.map(entity =>
+      `<option value="${escapeHtml(entity.entity_id)}" ${entity.entity_id === configured ? "selected" : ""}>${escapeHtml(getFriendlyName(entity, hass))}</option>`,
+    ).join("");
+    return `<select class="room-light" data-room-light="${escapeHtml(area.area_id)}" aria-label="${label}: ${escapeHtml(area.name)}">
+      <option value="" ${!valid && configured !== null ? "selected" : ""}>${label}: ${auto} (${escapeHtml(getFriendlyName(choices[0], hass))})</option>
+      <option value="none" ${configured === null ? "selected" : ""}>${none}</option>
+      ${options}</select>`;
+  }
+
+  private handleRoomLight(event: Event) {
+    const target = event.currentTarget as HTMLSelectElement;
+    const area = this._areas.find(candidate => candidate.area_id === target.dataset.roomLight);
+    if (!area || !this._hass) return;
+    const next = new Map(Object.entries(this._config.room_primary_lights ?? {}));
+    if (!target.value) next.delete(area.area_id);
+    else if (target.value === "none") next.set(area.area_id, null);
+    else {
+      const choices = getRoomLightChoices(area, this._entities, this._devices, this._hass, this._config);
+      if (!choices.some(entity => entity.entity_id === target.value)) return;
+      next.set(area.area_id, target.value);
+    }
+    this.updateConfig("room_primary_lights", next.size ? Object.fromEntries(next) : undefined);
   }
 
   private handleInput(event: Event) {

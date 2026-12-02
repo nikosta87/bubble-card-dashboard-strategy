@@ -47,7 +47,10 @@ export function buildHomeAttention(
             card_type: "button",
             button_type: "state",
             name, entity: condition.entity,
-            ...(urgent ? { icon: "mdi:alert" } : {}),
+            ...(urgent ? {
+              icon: "mdi:alert",
+              styles: "ha-card { --bubble-button-icon-background-color: color-mix(in srgb, var(--error-color, #db4437) 22%, transparent); }",
+            } : {}),
             show_state: true,
             button_action: { tap_action: { action: "more-info" }, hold_action: { action: "more-info" } },
           },

@@ -75,7 +75,7 @@ export function bubbleLightSurfaceStyles(): string {
  */
 export function bubbleRoomAmbientStyles(lightEntityIds: string[], intensity: "subtle" | "balanced" | "vivid" = "balanced"): string {
   const ids = JSON.stringify(lightEntityIds);
-  const alpha = intensity === "subtle" ? 0.12 : intensity === "vivid" ? 0.28 : 0.20;
+  const alpha = intensity === "subtle" ? 0.08 : intensity === "vivid" ? 0.28 : 0.14;
   return `
     \${(() => {
       const ids = ${ids};

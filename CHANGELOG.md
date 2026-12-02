@@ -2,6 +2,13 @@
 
 All notable changes to Bubble Card Dashboard Strategy are documented here.
 
+## [0.30.0]
+
+- Keep room and overview shortcuts above changing media and weather cards.
+- Prefer local light groups for the room shortcut and let users choose a light or disable the shortcut in the visual room editor.
+- Put the main light first and at full width in room controls, followed by capability-aware sections.
+- Make the room light state visible without relying on color and reduce tint in the balanced and subtle modes.
+
 ## [0.29.0]
 
 - Added a live, read-only Home attention section for open contacts, smoke, gas, water leaks and triggered alarm panels in visible rooms.
@@ -114,3 +121,4 @@ All notable changes to Bubble Card Dashboard Strategy are documented here.
 [0.24.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.24.0
 [0.25.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.25.0
 [0.29.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.29.0
+[0.30.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.30.0

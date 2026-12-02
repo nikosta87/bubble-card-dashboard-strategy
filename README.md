@@ -211,7 +211,7 @@ Open the dashboard, click the edit pencil, then open the dashboard edit dialog. 
 
 ### Smart Room Cards
 
-Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. When available, the first visible room light has its own toggle (hold for details), next to the room temperature and either a contact or presence indicator. The Home room grid uses one column on narrow displays and two on wider displays. The Rooms button in the footer opens the full room list.
+Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. The tile offers a separate main-light toggle (hold for details), next to temperature and either contact or presence. Automatic selection prefers a light group whose members are all assigned to the room. In the strategy editor, under **Rooms**, each room can use Automatic, a specific light, or No shortcut. The room pop-up places the chosen main light in a full-width card at the top. The Home room grid uses one column on narrow displays and two on wider displays. The Rooms button in the footer opens the full room list.
 
 Detection uses Home Assistant area assignments and device classes, so entities do not need special names. Room visibility and ordering continue to use the existing room settings in the graphical editor.
 
@@ -230,7 +230,7 @@ Disable the option to use simpler switch-style controls.
 
 ### Media Player Cards
 
-The Home overview media card automatically chooses the best media player to show. It prefers currently playing players, then paused players, then the most recently updated media player with media metadata or artwork.
+The context cards sit after the room list so that media playback cannot move the permanent shortcuts. The Home overview media card automatically chooses the best media player to show. It prefers currently playing players, then paused players, then the most recently updated media player with media metadata or artwork.
 
 Media players are generated exclusively as Bubble Card media-player cards while the dashboard foundation is being built. With advanced controls enabled, the card uses a dedicated bottom row for an always-visible volume slider.
 

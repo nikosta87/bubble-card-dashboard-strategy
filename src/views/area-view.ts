@@ -1,4 +1,3 @@
-import { DEFAULT_MAX_ENTITIES_PER_AREA } from "../constants";
 import type {
   HassArea,
   HassDevice,
@@ -7,8 +6,7 @@ import type {
   StrategyConfig,
 } from "../types";
 import { bubbleSeparator, buildFooter } from "../cards/common";
-import { entityToCard, getEntityPresentation, groupRoomEntities } from "../cards/entity-cards";
-import { getAreaEntities } from "../utils/entities";
+import { buildRoomControls } from "../cards/room-controls";
 import { createTranslator } from "../i18n";
 
 export function buildAreaView(
@@ -18,23 +16,8 @@ export function buildAreaView(
   hass: HomeAssistant,
   options: StrategyConfig,
 ) {
-  const roomEntities = getAreaEntities(area.area_id, entities, devices, hass, options)
-    .slice(0, options.max_entities_per_area ?? DEFAULT_MAX_ENTITIES_PER_AREA);
   const t = createTranslator(hass);
-  const cards = groupRoomEntities(roomEntities).flatMap((group) => {
-    if (!group.entities.length) return [];
-    const wide = group.entities.filter((entity) => getEntityPresentation(entity, options, hass) === "wide");
-    const compact = group.entities.filter((entity) => getEntityPresentation(entity, options, hass) !== "wide");
-    return [bubbleSeparator(t(group.titleKey), group.icon),
-      ...(wide.length ? [{ type: "grid", square: false, columns: 1, cards: wide.map((entity) => entityToCard(entity, options, hass)) }] : []),
-      ...(compact.length ? [{ type: "grid", square: false, columns: 2, cards: compact.map((entity) => entityToCard(entity, options, hass)) }] : [])];
-  });
-
-  const readings = roomEntities.filter((entity) => entity.entity_id.startsWith("sensor."));
-  if (readings.length) {
-    cards.push(bubbleSeparator(t("climate"), "mdi:gauge"));
-    cards.push({ type: "grid", square: false, columns: 2, cards: readings.map((entity) => entityToCard(entity, options, hass)) });
-  }
+  const cards = buildRoomControls(area, entities, devices, hass, options, t);
 
   return {
     type: "sections",
@@ -48,7 +31,7 @@ export function buildAreaView(
             ? { type: "vertical-stack", cards }
             : {
                 type: "markdown",
-                content: "No visible entities found for this area.",
+                content: t("noEntities"),
               },
           buildFooter([]),
         ],
