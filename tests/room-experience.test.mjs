@@ -51,7 +51,13 @@ test('the same main light is in the room tile and first, full-width in its pop-u
   assert.equal(popup.cards[0].name, 'Main light');
   assert.equal(popup.cards[1].columns, 1);
   assert.equal(popup.cards[1].cards[0].entity, quickLight.entity);
-  assert.equal(popup.cards[1].cards[0].button_type, 'slider');
+  const mainControl = popup.cards[1].cards[0];
+  assert.equal(mainControl.button_type, 'switch');
+  const dimmer = mainControl.sub_button.bottom[0].group[0];
+  assert.equal(dimmer.sub_button_type, 'slider');
+  assert.equal(dimmer.entity, quickLight.entity);
+  assert.equal(dimmer.always_visible, true);
+  assert.equal(dimmer.fill_width, true);
   const controls = popup.cards.filter(card => card.type === 'grid').flatMap(card => card.cards);
   assert.equal(controls.filter(card => card.entity === quickLight.entity).length, 1);
   assert.ok(controls.findIndex(card => card.entity === 'climate.living') < controls.findIndex(card => card.entity === 'switch.misc'));
