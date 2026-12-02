@@ -5,14 +5,13 @@ export function buildTopNavigation(hass: HomeAssistant, options: StrategyConfig)
   return {
     type: "horizontal-stack",
     cards: [
-      subButtonBar([profileSubButton(hass, options)], "flex-start"),
-      subButtonBar([], "center"),
-      subButtonBar([navigationSubButton("", "mdi:cog", "/config/dashboard")], "flex-end"),
+      subButtonBar([profileSubButton(hass, options)], "start"),
+      subButtonBar([navigationSubButton("", "mdi:cog", "/config/dashboard")], "end"),
     ],
   };
 }
 
-function subButtonBar(group: LovelaceCard[], justifyContent: "flex-start" | "center" | "flex-end"): LovelaceCard {
+function subButtonBar(group: LovelaceCard[], justifyContent: "start" | "end"): LovelaceCard {
   return {
     type: "custom:bubble-card",
     card_type: "sub-buttons",

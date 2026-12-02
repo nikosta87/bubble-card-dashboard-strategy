@@ -2,6 +2,13 @@
 
 All notable changes to Bubble Card Dashboard Strategy are documented here.
 
+## [0.29.0]
+
+- Added a live, read-only Home attention section for open contacts, smoke, gas, water leaks and triggered alarm panels in visible rooms.
+- Room tiles reserve a direct light toggle without replacing the temperature or contact indicator; the tile itself still opens the room.
+- Home uses a single room column on phones and wraps overview shortcuts into shorter rows.
+- Restored the Rooms footer destination and limited the footer to two quick room shortcuts alongside the full room list.
+
 ## [0.25.0] - 2026-09-13
 
 ### Added
@@ -106,3 +113,4 @@ All notable changes to Bubble Card Dashboard Strategy are documented here.
 [0.23.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.23.0
 [0.24.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.24.0
 [0.25.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.25.0
+[0.29.0]: https://github.com/nikosta87/bubble-card-dashboard-strategy/releases/tag/v0.29.0

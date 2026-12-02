@@ -204,12 +204,7 @@ Open the dashboard, click the edit pencil, then open the dashboard edit dialog. 
 
 ### Smart Room Cards
 
-Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. When matching entities are available, the card automatically adds live sub-buttons for:
-
-- temperature
-- motion, occupancy, or presence
-- door or window contacts
-- a room light
+Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. When available, the first visible room light has its own toggle (hold for details), next to the room temperature and either a contact or presence indicator. The Home room grid uses one column on narrow displays and two on wider displays. The Rooms button in the footer opens the full room list.
 
 Detection uses Home Assistant area assignments and device classes, so entities do not need special names. Room visibility and ordering continue to use the existing room settings in the graphical editor.
 
@@ -235,6 +230,10 @@ Media players are generated exclusively as Bubble Card media-player cards while 
 ### Summary Navigation
 
 The Home screen displays enabled summaries as one compact Bubble Card `sub-buttons` row. Each chip opens the corresponding generated pop-up for Lights, Security, Climate, or Batteries. Summary visibility remains configurable in the dashboard editor.
+
+### Home Attention
+
+Home shows a live, read-only alert for open contacts, active smoke, gas, carbon monoxide or leak sensors, and triggered alarm panels in visible rooms. The section is hidden if nothing needs attention and follows the editor's Security summary visibility setting.
 
 ## How It Works
 
