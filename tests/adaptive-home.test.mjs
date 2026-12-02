@@ -8,14 +8,17 @@ const living = { area_id: 'living', name: 'Living room' };
 const office = { area_id: 'office', name: 'Office' };
 const registry = (id, area_id = living.area_id, config = {}) => ({ entity_id: id, area_id, ...config });
 
-test('room tile reserves the direct light action and keeps navigation, temperature and contact', () => {
-  const ids = ['light.lamp', 'sensor.temp', 'binary_sensor.window'];
+test('compact room row has separate actions and one live contact hint instead of persistent status chips', () => {
+  const ids = ['light.lamp', 'sensor.temp', 'binary_sensor.window', 'binary_sensor.door', 'binary_sensor.motion', 'binary_sensor.hidden'];
   const hass = makeHass({
     'light.lamp': { supported_color_modes: ['brightness'] },
     'sensor.temp': { device_class: 'temperature' },
     'binary_sensor.window': { device_class: 'window' },
+    'binary_sensor.door': { device_class: 'door' },
+    'binary_sensor.motion': { device_class: 'motion' },
+    'binary_sensor.hidden': { device_class: 'window' },
   });
-  const view = buildHomeView([living], ids.map(id => registry(id)), [], hass, {});
+  const view = buildHomeView([living], ids.map(id => registry(id, living.area_id, id.endsWith('.hidden') ? { hidden_by: 'user' } : {})), [], hass, {});
   const cards = view.sections[0].cards;
   const grids = cards.filter(card => card.type === 'grid' && card.visibility);
   assert.deepEqual(grids.map(card => card.columns), [1, 2]);
@@ -23,12 +26,19 @@ test('room tile reserves the direct light action and keeps navigation, temperatu
   const tile = grids[0].cards[0];
   const roomHash = tile.button_action.tap_action.navigation_path;
   assert.equal(tile.button_action.tap_action.action, 'navigate');
-  const controls = tile.sub_button.bottom[0].group;
-  assert.deepEqual(controls.map(control => control.entity), ids);
-  assert.equal(controls[0].tap_action.action, 'toggle');
-  assert.equal(controls[0].hold_action.action, 'more-info');
-  assert.ok(controls.slice(1).every(control => control.tap_action.action === 'more-info'));
-  assert.ok(cards.some(card => card.card_type === 'pop-up' && card.hash === roomHash));
+  assert.equal(tile.card_layout, 'normal');
+  assert.equal(tile.rows, 1);
+  assert.deepEqual(tile.sub_button.bottom, []);
+  const [hint, light] = tile.sub_button.main;
+  assert.equal(tile.sub_button.main.length, 2);
+  assert.equal(hint.icon, 'mdi:door-open');
+  assert.deepEqual(hint.tap_action, tile.button_action.tap_action);
+  assert.deepEqual(hint.visibility, [{ condition: 'or', conditions: ['binary_sensor.window', 'binary_sensor.door'].map(entity => ({ condition: 'state', entity, state: 'on' })) }]);
+  assert.equal(light.entity, 'light.lamp');
+  assert.equal(light.tap_action.action, 'toggle');
+  assert.equal(light.hold_action.action, 'more-info');
+  const popup = cards.find(card => card.card_type === 'pop-up' && card.hash === roomHash);
+  assert.ok(popup.cards.some(card => card.cards?.some(control => control.entity === 'sensor.temp')));
 });
 
 test('footer quick links are limited and the room picker links to every visible room', () => {
@@ -85,4 +95,19 @@ test('narrow overview navigation has at most two labeled shortcuts per row', () 
   const rows = cards.find(card => card.type === 'vertical-stack' && card.visibility).cards;
   assert.deepEqual(rows.map(row => row.sub_button.bottom[0].group.length), [2, 2]);
   assert.ok(rows.every(row => row.sub_button.bottom[0].group.every(button => button.show_name)));
+});
+
+test('rows without any actionable controls still navigate and may hide contact hints', () => {
+  const area = { ...living, name: 'Living room with a deliberately long name' };
+  const hass = makeHass({ 'binary_sensor.window': { device_class: 'window' } });
+  const entities = [registry('binary_sensor.window')];
+  const row = options => buildHomeView([area], entities, [], hass, options).sections[0].cards
+    .find(card => card.type === 'grid' && card.visibility).cards[0];
+  const enabled = row({});
+  assert.equal(enabled.name, area.name);
+  assert.equal(enabled.scrolling_effect, true);
+  assert.equal(enabled.sub_button.main.length, 1);
+  const disabled = row({ show_security_summary: false });
+  assert.equal(disabled.sub_button, undefined);
+  assert.equal(disabled.button_action.tap_action.action, 'navigate');
 });

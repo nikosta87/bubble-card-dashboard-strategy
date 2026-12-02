@@ -1,7 +1,9 @@
 import { bubbleRoomAmbientStyles } from "../design";
+import { createTranslator } from "../i18n";
 import type { HassArea, HassDevice, HassEntity, HomeAssistant, LovelaceCard, StrategyConfig } from "../types";
 import { getDomain, getRoomHash, getVisibleAreaEntities } from "../utils/entities";
 import { getRoomLightChoices, resolveRoomLight } from "../utils/room-lights";
+import { isRoomContact } from "../utils/room-status";
 
 export function buildSmartRoomCards(
   areas: HassArea[], entities: HassEntity[], devices: HassDevice[], hass: HomeAssistant, options: StrategyConfig,
@@ -14,12 +16,43 @@ function smartRoomCard(
 ): LovelaceCard {
   const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
   const lightIds = areaEntities.filter((entity) => getDomain(entity.entity_id) === "light").map((entity) => entity.entity_id);
-  const light = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
-  const statusEntities = findRoomStatusEntities(areaEntities, hass, light);
+  const mainLight = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
   const ambient = options.ambient_room_colors ?? true;
   const intensity = options.visual_intensity ?? "balanced";
+  const t = createTranslator(hass);
+  const navigate = { action: "navigate", navigation_path: getRoomHash(area) };
+  const main: LovelaceCard[] = [];
 
-  // The card opens the room. One reserved shortcut controls a light directly.
+  const contacts = options.show_security_summary === false ? [] : areaEntities.filter(entity => isRoomContact(
+    entity.entity_id, String(hass.states[entity.entity_id]?.attributes.device_class ?? ""),
+  ));
+  if (contacts.length) {
+    // One chip for the entire room. Bubble Card reevaluates it without
+    // regenerating the dashboard and the main-light control remains last.
+    main.push({
+      name: t("openContact"),
+      icon: "mdi:door-open",
+      show_icon: true, show_name: false, show_state: false,
+      show_background: true, state_background: false, fill_width: false,
+      visibility: [{ condition: "or", conditions: contacts.map(entity => ({
+        condition: "state", entity: entity.entity_id, state: "on",
+      })) }],
+      tap_action: navigate,
+      hold_action: { action: "none" },
+    });
+  }
+  if (mainLight) main.push({
+    entity: mainLight.entity_id,
+    name: t("mainLight"),
+    icon: "mdi:lightbulb",
+    show_icon: true, show_name: false, show_state: true,
+    show_background: true, state_background: true, light_background: true, fill_width: false,
+    visibility: [{ condition: "state", entity: mainLight.entity_id, state_not: ["unknown", "unavailable"] }],
+    tap_action: { action: "toggle" },
+    hold_action: { action: "more-info" },
+  });
+
+  // Like the room picker: navigation on the row, no second line of controls.
   return {
     type: "custom:bubble-card",
     card_type: "button",
@@ -27,42 +60,12 @@ function smartRoomCard(
     name: area.name,
     icon: area.icon || "mdi:home-outline",
     ...(ambient && lightIds.length ? { styles: bubbleRoomAmbientStyles(lightIds, intensity) } : {}),
-    card_layout: "large",
-    rows: 2,
+    card_layout: "normal",
+    rows: 1,
+    scrolling_effect: true,
     show_name: true,
     show_state: false,
-    button_action: { tap_action: { action: "navigate", navigation_path: getRoomHash(area) } },
-    ...(statusEntities.length ? {
-      sub_button: {
-        main: [],
-        bottom: [{ buttons_layout: "inline", justify_content: "start", group: statusEntities.map(roomStatusSubButton) }],
-      },
-    } : {}),
-  };
-}
-
-function findRoomStatusEntities(entities: HassEntity[], hass: HomeAssistant, light?: HassEntity): HassEntity[] {
-  const findByDeviceClass = (domain: string, deviceClasses: string[]) => entities.find((entity) => {
-    const state = hass.states[entity.entity_id];
-    return getDomain(entity.entity_id) === domain && deviceClasses.includes(String(state?.attributes.device_class || ""));
-  });
-  const temperature = findByDeviceClass("sensor", ["temperature"]);
-  const contact = findByDeviceClass("binary_sensor", ["door", "window", "opening"]);
-  const presence = findByDeviceClass("binary_sensor", ["occupancy", "presence", "motion"]);
-  return [light, temperature, contact ?? presence].filter((entity): entity is HassEntity => Boolean(entity));
-}
-
-function roomStatusSubButton(entity: HassEntity): LovelaceCard {
-  const domain = getDomain(entity.entity_id);
-  return {
-    entity: entity.entity_id,
-    show_state: true,
-    show_name: false,
-    show_background: true,
-    state_background: domain !== "sensor",
-    light_background: domain === "light",
-    fill_width: false,
-    ...(domain === "light" ? { icon: "mdi:lightbulb", hold_action: { action: "more-info" } } : {}),
-    tap_action: { action: domain === "light" ? "toggle" : "more-info" },
+    button_action: { tap_action: navigate },
+    ...(main.length ? { sub_button: { main, bottom: [] } } : {}),
   };
 }

@@ -44,7 +44,7 @@ test('automatic selection prefers a local light group, including hidden bulbs, b
 test('the same main light is in the room tile and first, full-width in its pop-up', () => {
   const cards = buildHomeView([area], entities, [], mockHass(), {}).sections[0].cards;
   const tile = cards.find(card => card.type === 'grid' && card.visibility).cards[0];
-  const quickLight = tile.sub_button.bottom[0].group[0];
+  const quickLight = tile.sub_button.main[0];
   const popup = cards.find(card => card.hash === tile.button_action.tap_action.navigation_path);
   assert.equal(quickLight.entity, 'light.living');
   assert.equal(quickLight.show_state, true);
@@ -73,7 +73,7 @@ test('starting playback does not shift room navigation and the editor override r
   assert.equal(index(stopped), index(playing));
   assert.ok(playing.findIndex(card => card.card_type === 'media-player') > index(playing));
   const tile = playing[index(playing)].cards[0];
-  assert.equal(tile.sub_button.bottom[0].group[0].entity, 'light.small');
+  assert.equal(tile.sub_button.main[0].entity, 'light.small');
   const popup = playing.find(card => card.hash === tile.button_action.tap_action.navigation_path);
   assert.equal(popup.cards[1].cards[0].entity, 'light.small');
 });

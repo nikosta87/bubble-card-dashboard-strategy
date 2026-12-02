@@ -10,7 +10,7 @@ This project is built for people who want a clean Bubble Card dashboard without 
 - Native Home Assistant Community dashboards registration (Home Assistant 2026.5+)
 - One app-like Home view
 - Top navigation bar using Bubble Card sub-buttons
-- Smart room cards with automatically selected temperature, presence, contact, and light status controls
+- Compact room rows with a main-light toggle and live contact hints
 - Room overview pop-up
 - One generated pop-up per area
 - Bubble Card sliders and select sub-buttons for compatible entities
@@ -209,9 +209,9 @@ Open the dashboard, click the edit pencil, then open the dashboard edit dialog. 
 - advanced Bubble controls
 - maximum generated entities per room
 
-### Smart Room Cards
+### Compact Room Rows
 
-Each visible Home Assistant area is rendered as a smart Bubble Card on the Home screen. Tapping the card opens its room pop-up. The tile offers a separate main-light toggle (hold for details), next to temperature and either contact or presence. Automatic selection prefers a light group whose members are all assigned to the room. In the strategy editor, under **Rooms**, each room can use Automatic, a specific light, or No shortcut. The room pop-up places the chosen main light in a full-width card at the top. The Home room grid uses one column on narrow displays and two on wider displays. The Rooms button in the footer opens the full room list.
+Each visible Home Assistant area is rendered as a single Bubble Card row on the Home screen. Tap the room name to open the room pop-up; the separate main-light button at the right toggles the chosen light (hold for details). A door/window indicator only appears when a visible contact is open. Temperatures and detailed controls stay in the room pop-up. Automatic selection prefers a light group whose members are all assigned to the room. In the strategy editor, under **Rooms**, each room can use Automatic, a specific light, or No shortcut. The room pop-up places the chosen main light in a full-width card at the top. The Home room grid uses one column on narrow displays and two on wider displays. The Rooms button in the footer opens the full room list.
 
 Detection uses Home Assistant area assignments and device classes, so entities do not need special names. Room visibility and ordering continue to use the existing room settings in the graphical editor.
 
