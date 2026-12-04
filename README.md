@@ -178,7 +178,6 @@ Example with options:
 strategy:
   type: custom:bubble-card-dashboard
   title: My Home
-  profile_image: /local/profile.jpg
   enable_advanced_controls: true
   max_entities_per_area: 24
   ignored_domains:
@@ -192,7 +191,6 @@ strategy:
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `title` | string | Home Assistant location name | Dashboard title |
-| `profile_image` | string | none | Optional image URL for the round avatar in the top navigation |
 | `enable_advanced_controls` | boolean | `true` | Enables compatible Bubble sliders and select sub-buttons |
 | `max_entities_per_area` | number | `24` | Maximum number of generated entity cards per area |
 | `ignored_domains` | string[] | `[]` | Domains to exclude from generated room views |
@@ -205,7 +203,6 @@ The dashboard includes a Home Assistant strategy editor, similar to the editor u
 Open the dashboard, click the edit pencil, then open the dashboard edit dialog. The editor lets you configure:
 
 - dashboard title
-- profile image URL
 - advanced Bubble controls
 - maximum generated entities per room
 
@@ -223,7 +220,7 @@ With `enable_advanced_controls` enabled, compatible entities use richer Bubble C
 
 - sliders for lights, fans, `number`, and `input_number` entities
 - an HVAC mode select sub-button for climate entities
-- a volume slider sub-button for Bubble Card media players
+- a visible volume slider for Bubble Card media players inside room controls
 - Bubble Card select cards for `select` and `input_select` entities
 
 Disable the option to use simpler switch-style controls.
@@ -232,7 +229,7 @@ Disable the option to use simpler switch-style controls.
 
 The context cards sit after the room list so that media playback cannot move the permanent shortcuts. The Home overview media card automatically chooses the best media player to show. It prefers currently playing players, then paused players, then the most recently updated media player with media metadata or artwork.
 
-Media players are generated exclusively as Bubble Card media-player cards while the dashboard foundation is being built. With advanced controls enabled, the card uses a dedicated bottom row for an always-visible volume slider.
+Home shows a compact Bubble Card player with artwork, track details and inline playback buttons. Tap the speaker button to reveal the native volume control. With advanced controls enabled, media cards inside rooms still show a dedicated volume slider.
 
 ### Summary Navigation
 

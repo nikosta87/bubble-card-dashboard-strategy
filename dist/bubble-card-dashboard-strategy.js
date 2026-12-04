@@ -3,7 +3,7 @@ var STRATEGY_TYPE = "bubble-card-dashboard";
 var DASHBOARD_ELEMENT = "ll-strategy-dashboard-bubble-card-dashboard";
 var VIEW_ELEMENT = "ll-strategy-view-bubble-card-dashboard";
 var EDITOR_ELEMENT = "bubble-card-dashboard-strategy-editor";
-var VERSION = "0.31.0";
+var VERSION = "0.32.0";
 var DEFAULT_MAX_ENTITIES_PER_AREA = 24;
 var DEFAULT_ENABLE_ADVANCED_CONTROLS = true;
 var DEFAULT_ROOM_ORDER = "alphabetical";
@@ -219,9 +219,6 @@ function getMediaPlayerUpdatedAt(state) {
   }
   return 0;
 }
-function getUserInitial(hass) {
-  return (hass.user?.name || "?").trim().slice(0, 1).toUpperCase() || "?";
-}
 function getRoomHash(area) {
   return `#room-${slugify(area.name || area.area_id)}`;
 }
@@ -426,8 +423,7 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
     ].join("");
     const home = [
       this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
-      this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface."),
-      this.field("Profile image", `<input data-field="profile_image" type="text" value="${escapeHtml(this._config.profile_image || "")}" placeholder="/local/profile.jpg">`)
+      this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface.")
     ].join("");
     const rooms = [
       this.field("Max entities per room", `<input data-field="max_entities_per_area" type="number" min="1" max="100" value="${maxEntities}">`, "Complex controls are full width; simple actions use two columns."),
@@ -521,12 +517,12 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
   }
   handleInput(event) {
     const target = event.target;
-    if (target.dataset.field === "title" || target.dataset.field === "profile_image") this.updateConfig(target.dataset.field, target.value || void 0);
+    if (target.dataset.field === "title") this.updateConfig(target.dataset.field, target.value || void 0);
   }
   handleChange(event) {
     const target = event.target;
     const field = target.dataset.field;
-    if (!field || field === "title" || field === "profile_image") return;
+    if (!field || field === "title") return;
     if (field === "max_entities_per_area" || field === "battery_critical_below" || field === "battery_low_below") {
       this.updateConfig(field, clampNumber(Number(target.value), 1, 100));
       return;
@@ -754,6 +750,21 @@ function buildFooter(areas, roomsLabel = "Rooms") {
 }
 
 // src/cards/media-player.ts
+function homeMediaPlayerToCard(entityId, options) {
+  return {
+    type: "custom:bubble-card",
+    card_type: "media-player",
+    entity: entityId,
+    card_layout: "large",
+    show_name: true,
+    show_state: true,
+    scrolling_effect: true,
+    cover_background: options.artwork_media_surface ?? true,
+    // Use the native inline player. Its speaker button swaps the metadata
+    // area for volume without adding another row or hiding play/pause.
+    hide: { previous_button: true }
+  };
+}
 function mediaPlayerToCard(entityId, options) {
   const advanced = options.enable_advanced_controls ?? DEFAULT_ENABLE_ADVANCED_CONTROLS;
   const artwork = options.artwork_media_surface ?? true;
@@ -1057,61 +1068,6 @@ function buildAreaView(area, entities, devices, hass, options) {
   };
 }
 
-// src/cards/navigation.ts
-function buildTopNavigation(hass, options) {
-  return {
-    type: "horizontal-stack",
-    cards: [
-      subButtonBar([profileSubButton(hass, options)], "start"),
-      subButtonBar([navigationSubButton("", "mdi:cog", "/config/dashboard")], "end")
-    ]
-  };
-}
-function subButtonBar(group, justifyContent) {
-  return {
-    type: "custom:bubble-card",
-    card_type: "sub-buttons",
-    hide_main_background: true,
-    rows: 0.92,
-    sub_button: {
-      main: [],
-      bottom: [
-        {
-          buttons_layout: "inline",
-          justify_content: justifyContent,
-          group
-        }
-      ]
-    }
-  };
-}
-function profileSubButton(hass, options) {
-  const image = options.profile_image;
-  return {
-    name: getUserInitial(hass),
-    icon: image ? void 0 : "mdi:account",
-    image,
-    show_name: !image,
-    show_icon: !image,
-    fill_width: false,
-    tap_action: {
-      action: "none"
-    }
-  };
-}
-function navigationSubButton(name, icon, navigationPath) {
-  return {
-    name,
-    icon,
-    show_name: Boolean(name),
-    fill_width: false,
-    tap_action: {
-      action: "navigate",
-      navigation_path: navigationPath
-    }
-  };
-}
-
 // src/utils/room-status.ts
 var CONTACT_DEVICE_CLASSES = /* @__PURE__ */ new Set(["door", "window", "opening", "garage_door"]);
 function isRoomContact(entityId, deviceClass) {
@@ -1353,19 +1309,43 @@ function isSecurityState(state) {
 function isBatteryState(state) {
   return getDomain(state.entity_id) === "sensor" && state.attributes.device_class === "battery";
 }
+var SUMMARY_ROW_STYLES = `
+  .bubble-sub-button-bottom-container {
+    width: 100%;
+    margin-inline: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    pointer-events: auto;
+  }
+  .bubble-sub-button-group {
+    flex-wrap: nowrap;
+  }
+  .bubble-sub-button-group > .bubble-sub-button {
+    flex: 0 0 auto;
+  }
+  @media (max-width: 480px) {
+    .bubble-sub-button-group {
+      gap: 4px;
+    }
+    .bubble-sub-button-group > .bubble-sub-button {
+      padding-inline: 6px;
+    }
+  }
+`;
 function buildSummaryNavigation(summaries, t) {
   return {
     type: "custom:bubble-card",
     card_type: "sub-buttons",
     hide_main_background: true,
     rows: 0.941,
+    styles: SUMMARY_ROW_STYLES,
     sub_button: {
       main: [],
       bottom: [
         {
           name: "Summaries",
           buttons_layout: "inline",
-          justify_content: "center",
+          justify_content: "start",
           group: summaries.map((summary) => ({
             name: t(summary.id),
             icon: summary.icon,
@@ -1654,16 +1634,8 @@ function buildHomeView(areas, entities, devices, hass, options) {
   const activeSummaries = getActiveSummaries(areas, entities, devices, hass, options);
   const roomCards = buildSmartRoomCards(areas, entities, devices, hass, options);
   const attention = buildHomeAttention(areas, entities, devices, hass, options, t);
-  const summaryRows = [];
-  for (let i = 0; i < activeSummaries.length; i += 2) {
-    summaryRows.push(buildSummaryNavigation(activeSummaries.slice(i, i + 2), t));
-  }
   return { type: "sections", max_columns: 2, sections: [{ type: "grid", cards: [
-    buildTopNavigation(hass, options),
-    ...activeSummaries.length ? responsiveCards(
-      { type: "vertical-stack", cards: summaryRows },
-      buildSummaryNavigation(activeSummaries, t)
-    ) : [],
+    ...activeSummaries.length ? [buildSummaryNavigation(activeSummaries, t)] : [],
     ...attention ? [attention] : [],
     ...roomCards.length ? [
       bubbleSeparator(t("rooms"), "mdi:floor-plan"),
@@ -1703,16 +1675,16 @@ function buildAdaptiveHomeSurface(hass, options) {
   const mode = options.home_hero_mode ?? "adaptive";
   const contextual = options.contextual_home_cards ?? true;
   const cards = [];
-  if (mode === "media" && media) cards.push(mediaPlayerToCard(media, options));
+  if (mode === "media" && media) cards.push(homeMediaPlayerToCard(media, options));
   else if (mode === "weather" && weather) cards.push(weatherCard(weather));
   else if (mode === "adaptive") {
-    if (media) cards.push(mediaPlayerToCard(media, options));
+    if (media) cards.push(homeMediaPlayerToCard(media, options));
     else if (vacuum) cards.push(vacuumCard(vacuum));
     else if (weather) cards.push(weatherCard(weather));
   }
   if (!contextual) {
     if (weather && !(mode === "weather" || !media && !vacuum && mode === "adaptive")) cards.push(weatherCard(weather));
-    if (media && !(mode === "media" || mode === "adaptive")) cards.push(mediaPlayerToCard(media, options));
+    if (media && !(mode === "media" || mode === "adaptive")) cards.push(homeMediaPlayerToCard(media, options));
   } else if (vacuum && !(mode === "adaptive" && !media)) cards.push(vacuumCard(vacuum));
   return cards;
 }

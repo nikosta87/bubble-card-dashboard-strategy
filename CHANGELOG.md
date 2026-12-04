@@ -2,6 +2,12 @@
 
 All notable changes to Bubble Card Dashboard Strategy are documented here.
 
+## [0.32.0]
+
+- Keep enabled Home overview shortcuts in one row on phones and larger screens.
+- Remove the duplicate profile and settings shortcuts from the dashboard Home header.
+- Use Bubble Card’s compact inline Home player with artwork, track details and on-demand volume.
+
 ## [0.31.0]
 
 - Replace tall Home room tiles with single-line room rows, in one column on narrow displays and two on wider displays.
