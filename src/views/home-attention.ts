@@ -2,7 +2,6 @@ import { bubbleSeparator } from "../cards/common";
 import type { Translator } from "../i18n";
 import type { HassArea, HassDevice, HassEntity, HomeAssistant, LovelaceCard, StrategyConfig } from "../types";
 import { getDomain, getFriendlyName, getVisibleAreaEntities } from "../utils/entities";
-
 import { isRoomContact } from "../utils/room-status";
 
 const HAZARDS = new Set(["smoke", "gas", "carbon_monoxide", "moisture"]);
@@ -12,6 +11,7 @@ type StateCondition = { condition: "state"; entity: string; state: string };
 export function buildHomeAttention(
   areas: HassArea[], entities: HassEntity[], devices: HassDevice[],
   hass: HomeAssistant, options: StrategyConfig, t: Translator,
+  representedContacts?: ReadonlySet<string>,
 ): LovelaceCard | undefined {
   if (options.show_security_summary === false) return;
   const seen = new Set<string>();
@@ -22,7 +22,9 @@ export function buildHomeAttention(
       const deviceClass = String(hass.states[id]?.attributes.device_class ?? "");
       const alarm = domain === "alarm_control_panel";
       const hazard = domain === "binary_sensor" && HAZARDS.has(deviceClass);
-      const contact = isRoomContact(id, deviceClass);
+      // Avoid repeating a contact already represented by its room's live chip.
+      // Alarms and hazards keep their dedicated prominent alert.
+      const contact = isRoomContact(id, deviceClass) && !representedContacts?.has(id);
       if ((!alarm && !hazard && !contact) || seen.has(id)) return [];
       seen.add(id);
       const condition: StateCondition = { condition: "state", entity: id, state: alarm ? "triggered" : "on" };

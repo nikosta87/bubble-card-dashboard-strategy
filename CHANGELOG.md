@@ -2,6 +2,11 @@
 
 All notable changes to Bubble Card Dashboard Strategy are documented here.
 
+## [0.33.0]
+
+- Remove music from the Home overview; media controls remain in room pop-ups.
+- Keep open-contact hints on room rows without duplicating them in Needs Attention. Urgent alerts remain visible there.
+
 ## [0.32.0]
 
 - Keep enabled Home overview shortcuts in one row on phones and larger screens.

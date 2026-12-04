@@ -84,6 +84,53 @@ test('attention is live, read-only, scoped to visible areas and prioritizes haza
   assert.equal(buildHomeAttention([living], entities, [], hass, { show_security_summary: false }, t), undefined);
 });
 
+test('Home shows room contacts only in their room and preserves live urgent attention', () => {
+  const hass = makeHass({
+    'binary_sensor.window': { device_class: 'window' },
+    'binary_sensor.door': { device_class: 'door' },
+    'binary_sensor.smoke': { device_class: 'smoke' },
+    'binary_sensor.ignored': { device_class: 'moisture' },
+    'binary_sensor.hidden_area': { device_class: 'gas' },
+    'alarm_control_panel.home': {},
+  });
+  const entities = [
+    registry('binary_sensor.window'), registry('binary_sensor.door'),
+    registry('binary_sensor.smoke'), registry('binary_sensor.ignored'),
+    registry('binary_sensor.hidden_area', office.area_id), registry('alarm_control_panel.home'),
+  ];
+  hass.states['binary_sensor.window'].state = 'on';
+  const options = { hidden_areas: [office.area_id], ignored_entities: ['binary_sensor.ignored'] };
+  const cards = buildHomeView([living, office], entities, [], hass, options).sections[0].cards;
+  const room = cards.find(card => card.type === 'grid' && card.visibility).cards[0];
+  const attention = cards.find(card => card.type === 'conditional');
+  assert.deepEqual(room.sub_button.main[0].visibility[0].conditions.map(condition => condition.entity), [
+    'binary_sensor.window', 'binary_sensor.door',
+  ]);
+  assert.deepEqual(attention.conditions[0].conditions.map(({ entity, state }) => [entity, state]), [
+    ['binary_sensor.smoke', 'on'], ['alarm_control_panel.home', 'triggered'],
+  ]);
+  assert.equal(attention.card.cards.length, 3);
+
+  // The condition is a live state check rather than a snapshot of the state at build time.
+  const contactConditions = room.sub_button.main[0].visibility[0].conditions;
+  const isContactHintVisible = () => contactConditions.some(({ entity, state }) => hass.states[entity].state === state);
+  assert.equal(isContactHintVisible(), true);
+  hass.states['binary_sensor.window'].state = 'off';
+  assert.equal(isContactHintVisible(), false);
+  hass.states['binary_sensor.door'].state = 'on';
+  assert.equal(isContactHintVisible(), true);
+});
+
+test('Home does not build an empty attention section when all contacts have room hints', () => {
+  const window = 'binary_sensor.window';
+  const hass = makeHass({ [window]: { device_class: 'window' } });
+  hass.states[window].state = 'on';
+  const cards = buildHomeView([living], [registry(window)], [], hass, {}).sections[0].cards;
+  assert.ok(!cards.some(card => card.type === 'conditional'));
+  const room = cards.find(card => card.type === 'grid' && card.visibility).cards[0];
+  assert.equal(room.sub_button.main[0].visibility[0].conditions[0].entity, window);
+});
+
 test('Home opens with one labeled overview row, with no profile or settings strip', () => {
   const ids = ['light.lamp', 'climate.thermostat', 'binary_sensor.window', 'sensor.battery'];
   const hass = makeHass({

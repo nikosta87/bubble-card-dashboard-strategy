@@ -44,6 +44,7 @@ export type HomeAssistant = {
 
 export type ThemeGrouping = "area" | "state" | "none";
 export type RoomOrder = "home_assistant" | "alphabetical" | "custom";
+// "media" is accepted for legacy dashboards and shown as Adaptive.
 export type HomeHeroMode = "adaptive" | "media" | "weather" | "none";
 export type VisualIntensity = "subtle" | "balanced" | "vivid";
 
