@@ -201,10 +201,6 @@ function getMediaPlayerUpdatedAt(state: HassStateObject): number {
   return 0;
 }
 
-export function getUserInitial(hass: HomeAssistant): string {
-  return (hass.user?.name || "?").trim().slice(0, 1).toUpperCase() || "?";
-}
-
 export function getRoomHash(area: HassArea): string {
   return `#room-${slugify(area.name || area.area_id)}`;
 }

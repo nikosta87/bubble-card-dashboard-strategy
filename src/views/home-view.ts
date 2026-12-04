@@ -1,9 +1,8 @@
 import { ROOMS_POPUP_HASH } from "../constants";
 import type { HassArea,HassDevice,HassEntity,HomeAssistant,LovelaceCard,StrategyConfig } from "../types";
 import { bubblePopup,bubbleSeparator,buildFooter,buttonToHash } from "../cards/common";
-import { mediaPlayerToCard } from "../cards/media-player";
+import { homeMediaPlayerToCard } from "../cards/media-player";
 import { buildRoomControls } from "../cards/room-controls";
-import { buildTopNavigation } from "../cards/navigation";
 import { buildSmartRoomCards } from "../cards/room-cards";
 import { createTranslator,type Translator } from "../i18n";
 import { findFirstStateEntity,findLastUsedMediaPlayer,findStateEntities,getRoomHash } from "../utils/entities";
@@ -14,16 +13,8 @@ export function buildHomeView(areas:HassArea[],entities:HassEntity[],devices:Has
   const t=createTranslator(hass); const activeSummaries=getActiveSummaries(areas,entities,devices,hass,options);
   const roomCards = buildSmartRoomCards(areas, entities, devices, hass, options);
   const attention = buildHomeAttention(areas, entities, devices, hass, options, t);
-  const summaryRows = [];
-  for (let i = 0; i < activeSummaries.length; i += 2) {
-    summaryRows.push(buildSummaryNavigation(activeSummaries.slice(i, i + 2), t));
-  }
   return {type:"sections",max_columns:2,sections:[{type:"grid",cards:[
-    buildTopNavigation(hass,options),
-    ...(activeSummaries.length ? responsiveCards(
-      { type: "vertical-stack", cards: summaryRows },
-      buildSummaryNavigation(activeSummaries, t),
-    ) : []),
+    ...(activeSummaries.length ? [buildSummaryNavigation(activeSummaries, t)] : []),
     ...(attention ? [attention] : []),
     ...(roomCards.length ? [
       bubbleSeparator(t("rooms"),"mdi:floor-plan"),
@@ -62,17 +53,17 @@ function buildAdaptiveHomeSurface(hass:HomeAssistant,options:StrategyConfig):Lov
   const mode=options.home_hero_mode??"adaptive"; const contextual=options.contextual_home_cards??true;
   const cards:LovelaceCard[]=[];
 
-  if(mode==="media"&&media) cards.push(mediaPlayerToCard(media,options));
+  if(mode==="media"&&media) cards.push(homeMediaPlayerToCard(media,options));
   else if(mode==="weather"&&weather) cards.push(weatherCard(weather));
   else if(mode==="adaptive") {
-    if(media) cards.push(mediaPlayerToCard(media,options));
+    if(media) cards.push(homeMediaPlayerToCard(media,options));
     else if(vacuum) cards.push(vacuumCard(vacuum));
     else if(weather) cards.push(weatherCard(weather));
   }
 
   if(!contextual) {
     if(weather&&!(mode==="weather"||(!media&&!vacuum&&mode==="adaptive"))) cards.push(weatherCard(weather));
-    if(media&&!(mode==="media"||(mode==="adaptive"))) cards.push(mediaPlayerToCard(media,options));
+    if(media&&!(mode==="media"||(mode==="adaptive"))) cards.push(homeMediaPlayerToCard(media,options));
   } else if(vacuum && !(mode==="adaptive"&&!media)) cards.push(vacuumCard(vacuum));
   return cards;
 }

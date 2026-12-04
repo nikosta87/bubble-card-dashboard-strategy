@@ -84,17 +84,31 @@ test('attention is live, read-only, scoped to visible areas and prioritizes haza
   assert.equal(buildHomeAttention([living], entities, [], hass, { show_security_summary: false }, t), undefined);
 });
 
-test('narrow overview navigation has at most two labeled shortcuts per row', () => {
+test('Home opens with one labeled overview row, with no profile or settings strip', () => {
   const ids = ['light.lamp', 'climate.thermostat', 'binary_sensor.window', 'sensor.battery'];
   const hass = makeHass({
     'light.lamp': {}, 'climate.thermostat': {},
     'binary_sensor.window': { device_class: 'window' },
     'sensor.battery': { device_class: 'battery' },
   });
-  const cards = buildHomeView([living], ids.map(id => registry(id)), [], hass, {}).sections[0].cards;
-  const rows = cards.find(card => card.type === 'vertical-stack' && card.visibility).cards;
-  assert.deepEqual(rows.map(row => row.sub_button.bottom[0].group.length), [2, 2]);
-  assert.ok(rows.every(row => row.sub_button.bottom[0].group.every(button => button.show_name)));
+  const cards = buildHomeView([living], ids.map(id => registry(id)), [], hass, {
+    profile_image: '/local/legacy-avatar.jpg',
+  }).sections[0].cards;
+  const nav = cards[0];
+  assert.equal(nav.card_type, 'sub-buttons');
+  assert.equal(nav.visibility, undefined, 'the same row is used at all widths');
+  assert.equal(nav.sub_button.bottom.length, 1);
+  const [row] = nav.sub_button.bottom;
+  assert.equal(row.buttons_layout, 'inline');
+  assert.equal(row.justify_content, 'start');
+  assert.deepEqual(row.group.map(button => button.name), ['Lights', 'Security', 'Climate', 'Batteries']);
+  assert.ok(row.group.every(button => button.show_name));
+  assert.deepEqual(row.group.map(button => button.tap_action.navigation_path), ['#lights', '#security', '#climate', '#batteries']);
+  assert.ok(row.group.every(button => cards.some(card => card.hash === button.tap_action.navigation_path)));
+  assert.match(nav.styles, /overflow-x:\s*auto/);
+  assert.match(nav.styles, /flex-wrap:\s*nowrap/);
+  assert.doesNotMatch(JSON.stringify(cards), /legacy-avatar|\/config\/dashboard/);
+  assert.ok(!buildHomeView([], [], [], makeHass(), {}).sections[0].cards.length);
 });
 
 test('rows without any actionable controls still navigate and may hide contact hints', () => {

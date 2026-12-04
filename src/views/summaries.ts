@@ -198,6 +198,32 @@ function isBatteryState(state: HomeAssistant["states"][string]): boolean {
   return getDomain(state.entity_id) === "sensor" && state.attributes.device_class === "battery";
 }
 
+// Apply the overflow to the row rather than the individual chips: even at
+// narrow widths or larger text sizes the names and buttons stay reachable.
+const SUMMARY_ROW_STYLES = `
+  .bubble-sub-button-bottom-container {
+    width: 100%;
+    margin-inline: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    pointer-events: auto;
+  }
+  .bubble-sub-button-group {
+    flex-wrap: nowrap;
+  }
+  .bubble-sub-button-group > .bubble-sub-button {
+    flex: 0 0 auto;
+  }
+  @media (max-width: 480px) {
+    .bubble-sub-button-group {
+      gap: 4px;
+    }
+    .bubble-sub-button-group > .bubble-sub-button {
+      padding-inline: 6px;
+    }
+  }
+`;
+
 /** Builds one compact Bubble Card chip row linking to the summary pop-ups. */
 export function buildSummaryNavigation(
   summaries: ResolvedSummary[],
@@ -208,13 +234,14 @@ export function buildSummaryNavigation(
     card_type: "sub-buttons",
     hide_main_background: true,
     rows: 0.941,
+    styles: SUMMARY_ROW_STYLES,
     sub_button: {
       main: [],
       bottom: [
         {
           name: "Summaries",
           buttons_layout: "inline",
-          justify_content: "center",
+          justify_content: "start",
           group: summaries.map((summary) => ({
             name: t(summary.id as TranslationKey),
             icon: summary.icon,

@@ -106,7 +106,6 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
     const home = [
       this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
       this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface."),
-      this.field("Profile image", `<input data-field="profile_image" type="text" value="${escapeHtml(this._config.profile_image || "")}" placeholder="/local/profile.jpg">`),
     ].join("");
 
     const rooms = [
@@ -204,13 +203,13 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
 
   private handleInput(event: Event) {
     const target = event.target as HTMLInputElement;
-    if (target.dataset.field === "title" || target.dataset.field === "profile_image") this.updateConfig(target.dataset.field, target.value || undefined);
+    if (target.dataset.field === "title") this.updateConfig(target.dataset.field, target.value || undefined);
   }
 
   private handleChange(event: Event) {
     const target = event.target as HTMLInputElement | HTMLSelectElement;
     const field = target.dataset.field;
-    if (!field || field === "title" || field === "profile_image") return;
+    if (!field || field === "title") return;
     if (field === "max_entities_per_area" || field === "battery_critical_below" || field === "battery_low_below") { this.updateConfig(field, clampNumber(Number(target.value),1,100)); return; }
     if (BOOLEAN_FIELDS.has(field)) { this.updateConfig(field,(target as HTMLInputElement).checked); return; }
     if (field === "room_order") { this.updateConfig(field,target.value); this.render(); return; }
