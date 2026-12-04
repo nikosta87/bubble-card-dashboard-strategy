@@ -3,7 +3,7 @@ var STRATEGY_TYPE = "bubble-card-dashboard";
 var DASHBOARD_ELEMENT = "ll-strategy-dashboard-bubble-card-dashboard";
 var VIEW_ELEMENT = "ll-strategy-view-bubble-card-dashboard";
 var EDITOR_ELEMENT = "bubble-card-dashboard-strategy-editor";
-var VERSION = "0.32.0";
+var VERSION = "0.33.0";
 var DEFAULT_MAX_ENTITIES_PER_AREA = 24;
 var DEFAULT_ENABLE_ADVANCED_CONTROLS = true;
 var DEFAULT_ROOM_ORDER = "alphabetical";
@@ -172,52 +172,6 @@ function findStateEntities(hass, domains) {
 }
 function findFirstStateEntity(hass, domains) {
   return findStateEntities(hass, domains)[0];
-}
-function findLastUsedMediaPlayer(hass) {
-  const mediaPlayers = findStateEntities(hass, ["media_player"]);
-  return mediaPlayers.map((entityId) => ({
-    entityId,
-    score: getMediaPlayerScore(hass, entityId)
-  })).sort((left, right) => right.score - left.score || left.entityId.localeCompare(right.entityId))[0]?.entityId;
-}
-function getMediaPlayerScore(hass, entityId) {
-  const state = hass.states[entityId];
-  if (!state) {
-    return 0;
-  }
-  const stateRank = {
-    playing: 4,
-    paused: 3,
-    idle: 2,
-    standby: 1,
-    on: 1
-  };
-  const mediaMetadataBonus = hasMediaMetadata(state.attributes) ? 1e13 : 0;
-  const stateBonus = (stateRank[state.state] || 0) * 1e14;
-  const updatedAt = getMediaPlayerUpdatedAt(state);
-  return stateBonus + mediaMetadataBonus + updatedAt;
-}
-function hasMediaMetadata(attributes) {
-  return Boolean(
-    attributes.media_title || attributes.media_artist || attributes.media_album_name || attributes.entity_picture || attributes.app_name
-  );
-}
-function getMediaPlayerUpdatedAt(state) {
-  const candidates = [
-    state.attributes.media_position_updated_at,
-    state.last_updated,
-    state.last_changed
-  ];
-  for (const candidate of candidates) {
-    if (typeof candidate !== "string") {
-      continue;
-    }
-    const timestamp = Date.parse(candidate);
-    if (!Number.isNaN(timestamp)) {
-      return timestamp;
-    }
-  }
-  return 0;
 }
 function getRoomHash(area) {
   return `#room-${slugify(area.name || area.area_id)}`;
@@ -409,7 +363,7 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
     const advanced = this._config.enable_advanced_controls ?? DEFAULT_ENABLE_ADVANCED_CONTROLS;
     const themeGrouping = this._config.theme_grouping ?? "auto";
     const roomOrder = this._config.room_order ?? DEFAULT_ROOM_ORDER;
-    const hero = this._config.home_hero_mode ?? "adaptive";
+    const hero = this._config.home_hero_mode === "media" ? "adaptive" : this._config.home_hero_mode ?? "adaptive";
     const intensity = this._config.visual_intensity ?? "balanced";
     const ambient = this._config.ambient_room_colors ?? true;
     const artwork = this._config.artwork_media_surface ?? true;
@@ -422,8 +376,8 @@ var BubbleCardDashboardStrategyEditor = class extends HTMLElement {
       this.field("Media artwork surfaces", this.toggle("artwork_media_surface", artwork), "Use media artwork as the visual surface when supported by Bubble Card.")
     ].join("");
     const home = [
-      this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
-      this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface.")
+      this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
+      this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep the Home context area focused on relevant cards.")
     ].join("");
     const rooms = [
       this.field("Max entities per room", `<input data-field="max_entities_per_area" type="number" min="1" max="100" value="${maxEntities}">`, "Complex controls are full width; simple actions use two columns."),
@@ -750,21 +704,6 @@ function buildFooter(areas, roomsLabel = "Rooms") {
 }
 
 // src/cards/media-player.ts
-function homeMediaPlayerToCard(entityId, options) {
-  return {
-    type: "custom:bubble-card",
-    card_type: "media-player",
-    entity: entityId,
-    card_layout: "large",
-    show_name: true,
-    show_state: true,
-    scrolling_effect: true,
-    cover_background: options.artwork_media_surface ?? true,
-    // Use the native inline player. Its speaker button swaps the metadata
-    // area for volume without adding another row or hiding play/pause.
-    hide: { previous_button: true }
-  };
-}
 function mediaPlayerToCard(entityId, options) {
   const advanced = options.enable_advanced_controls ?? DEFAULT_ENABLE_ADVANCED_CONTROLS;
   const artwork = options.artwork_media_surface ?? true;
@@ -1076,10 +1015,19 @@ function isRoomContact(entityId, deviceClass) {
 
 // src/cards/room-cards.ts
 function buildSmartRoomCards(areas, entities, devices, hass, options) {
-  return areas.map((area) => smartRoomCard(area, entities, devices, hass, options));
+  const representedContacts = /* @__PURE__ */ new Set();
+  const cards = areas.map((area) => {
+    const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
+    const contacts = options.show_security_summary === false ? [] : areaEntities.filter((entity) => isRoomContact(
+      entity.entity_id,
+      String(hass.states[entity.entity_id]?.attributes.device_class ?? "")
+    )).map((entity) => entity.entity_id);
+    for (const contact of contacts) representedContacts.add(contact);
+    return smartRoomCard(area, areaEntities, contacts, entities, devices, hass, options);
+  });
+  return { cards, representedContacts };
 }
-function smartRoomCard(area, entities, devices, hass, options) {
-  const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
+function smartRoomCard(area, areaEntities, contacts, entities, devices, hass, options) {
   const lightIds = areaEntities.filter((entity) => getDomain(entity.entity_id) === "light").map((entity) => entity.entity_id);
   const mainLight = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
   const ambient = options.ambient_room_colors ?? true;
@@ -1087,10 +1035,6 @@ function smartRoomCard(area, entities, devices, hass, options) {
   const t = createTranslator(hass);
   const navigate = { action: "navigate", navigation_path: getRoomHash(area) };
   const main = [];
-  const contacts = options.show_security_summary === false ? [] : areaEntities.filter((entity) => isRoomContact(
-    entity.entity_id,
-    String(hass.states[entity.entity_id]?.attributes.device_class ?? "")
-  ));
   if (contacts.length) {
     main.push({
       name: t("openContact"),
@@ -1103,7 +1047,7 @@ function smartRoomCard(area, entities, devices, hass, options) {
       fill_width: false,
       visibility: [{ condition: "or", conditions: contacts.map((entity) => ({
         condition: "state",
-        entity: entity.entity_id,
+        entity,
         state: "on"
       })) }],
       tap_action: navigate,
@@ -1144,7 +1088,7 @@ function smartRoomCard(area, entities, devices, hass, options) {
 
 // src/views/home-attention.ts
 var HAZARDS = /* @__PURE__ */ new Set(["smoke", "gas", "carbon_monoxide", "moisture"]);
-function buildHomeAttention(areas, entities, devices, hass, options, t) {
+function buildHomeAttention(areas, entities, devices, hass, options, t, representedContacts) {
   if (options.show_security_summary === false) return;
   const seen = /* @__PURE__ */ new Set();
   const entries = areas.filter((area) => !(options.hidden_areas ?? []).includes(area.area_id)).flatMap(
@@ -1154,7 +1098,7 @@ function buildHomeAttention(areas, entities, devices, hass, options, t) {
       const deviceClass = String(hass.states[id]?.attributes.device_class ?? "");
       const alarm = domain === "alarm_control_panel";
       const hazard = domain === "binary_sensor" && HAZARDS.has(deviceClass);
-      const contact = isRoomContact(id, deviceClass);
+      const contact = isRoomContact(id, deviceClass) && !representedContacts?.has(id);
       if (!alarm && !hazard && !contact || seen.has(id)) return [];
       seen.add(id);
       const condition = { condition: "state", entity: id, state: alarm ? "triggered" : "on" };
@@ -1632,8 +1576,8 @@ function buildBatteryCards(options, t) {
 function buildHomeView(areas, entities, devices, hass, options) {
   const t = createTranslator(hass);
   const activeSummaries = getActiveSummaries(areas, entities, devices, hass, options);
-  const roomCards = buildSmartRoomCards(areas, entities, devices, hass, options);
-  const attention = buildHomeAttention(areas, entities, devices, hass, options, t);
+  const { cards: roomCards, representedContacts } = buildSmartRoomCards(areas, entities, devices, hass, options);
+  const attention = buildHomeAttention(areas, entities, devices, hass, options, t, representedContacts);
   return { type: "sections", max_columns: 2, sections: [{ type: "grid", cards: [
     ...activeSummaries.length ? [buildSummaryNavigation(activeSummaries, t)] : [],
     ...attention ? [attention] : [],
@@ -1666,26 +1610,17 @@ function responsiveCards(compact, wide) {
 }
 function buildAdaptiveHomeSurface(hass, options) {
   const weather = findFirstStateEntity(hass, ["weather"]);
-  const mediaCandidate = findLastUsedMediaPlayer(hass);
-  const media = mediaCandidate && ["playing", "paused"].includes(hass.states[mediaCandidate]?.state) ? mediaCandidate : void 0;
   const vacuum = findStateEntities(hass, ["vacuum"]).find((id) => {
     const s = hass.states[id]?.state;
     return s && !["docked", "idle", "off", "unavailable", "unknown"].includes(s);
   });
-  const mode = options.home_hero_mode ?? "adaptive";
+  const mode = options.home_hero_mode === "media" ? "adaptive" : options.home_hero_mode ?? "adaptive";
   const contextual = options.contextual_home_cards ?? true;
   const cards = [];
-  if (mode === "media" && media) cards.push(homeMediaPlayerToCard(media, options));
-  else if (mode === "weather" && weather) cards.push(weatherCard(weather));
-  else if (mode === "adaptive") {
-    if (media) cards.push(homeMediaPlayerToCard(media, options));
-    else if (vacuum) cards.push(vacuumCard(vacuum));
-    else if (weather) cards.push(weatherCard(weather));
-  }
-  if (!contextual) {
-    if (weather && !(mode === "weather" || !media && !vacuum && mode === "adaptive")) cards.push(weatherCard(weather));
-    if (media && !(mode === "media" || mode === "adaptive")) cards.push(homeMediaPlayerToCard(media, options));
-  } else if (vacuum && !(mode === "adaptive" && !media)) cards.push(vacuumCard(vacuum));
+  if (mode === "adaptive" && vacuum) cards.push(vacuumCard(vacuum));
+  else if (weather && (mode === "adaptive" || mode === "weather")) cards.push(weatherCard(weather));
+  if (!contextual && weather && (mode === "none" || mode === "adaptive" && vacuum)) cards.push(weatherCard(weather));
+  else if (contextual && vacuum && mode !== "adaptive") cards.push(vacuumCard(vacuum));
   return cards;
 }
 function weatherCard(entity) {

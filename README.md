@@ -227,9 +227,7 @@ Disable the option to use simpler switch-style controls.
 
 ### Media Player Cards
 
-The context cards sit after the room list so that media playback cannot move the permanent shortcuts. The Home overview media card automatically chooses the best media player to show. It prefers currently playing players, then paused players, then the most recently updated media player with media metadata or artwork.
-
-Home shows a compact Bubble Card player with artwork, track details and inline playback buttons. Tap the speaker button to reveal the native volume control. With advanced controls enabled, media cards inside rooms still show a dedicated volume slider.
+Weather or vacuum context cards sit after the room list. Media players are available inside room controls, not on the Home overview. With advanced controls enabled, room media cards show a dedicated volume slider. Existing Home configurations set to `media` fall back to Adaptive.
 
 ### Summary Navigation
 
@@ -237,7 +235,7 @@ The Home screen displays enabled summaries as compact Bubble Card `sub-buttons`,
 
 ### Home Attention
 
-Home shows a live, read-only alert for open contacts, active smoke, gas, carbon monoxide or leak sensors, and triggered alarm panels in visible rooms. The section is hidden if nothing needs attention and follows the editor's Security summary visibility setting.
+Needs Attention shows live, read-only alerts for active smoke, gas, carbon monoxide or leak sensors and triggered alarm panels in visible rooms. Open contacts are not duplicated here when their room row already shows a contact indicator. The section is hidden if nothing needs attention and follows the editor's Security summary visibility setting.
 
 ## How It Works
 

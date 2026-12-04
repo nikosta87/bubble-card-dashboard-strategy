@@ -89,7 +89,7 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
     const advanced = this._config.enable_advanced_controls ?? DEFAULT_ENABLE_ADVANCED_CONTROLS;
     const themeGrouping = this._config.theme_grouping ?? "auto";
     const roomOrder = this._config.room_order ?? DEFAULT_ROOM_ORDER;
-    const hero = this._config.home_hero_mode ?? "adaptive";
+    const hero = this._config.home_hero_mode === "media" ? "adaptive" : this._config.home_hero_mode ?? "adaptive";
     const intensity = this._config.visual_intensity ?? "balanced";
     const ambient = this._config.ambient_room_colors ?? true;
     const artwork = this._config.artwork_media_surface ?? true;
@@ -104,8 +104,8 @@ export class BubbleCardDashboardStrategyEditor extends HTMLElement {
     ].join("");
 
     const home = [
-      this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="media" ${hero === "media" ? "selected" : ""}>Media</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
-      this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep Home calm: idle vacuums and inactive media stay out of the primary surface."),
+      this.field("Context cards", `<select data-field="home_hero_mode"><option value="adaptive" ${hero === "adaptive" ? "selected" : ""}>Adaptive</option><option value="weather" ${hero === "weather" ? "selected" : ""}>Weather</option><option value="none" ${hero === "none" ? "selected" : ""}>None</option></select>`, "Chooses what to show below the fixed room navigation."),
+      this.field("Hide inactive context cards", this.toggle("contextual_home_cards", contextual), "Keep the Home context area focused on relevant cards."),
     ].join("");
 
     const rooms = [

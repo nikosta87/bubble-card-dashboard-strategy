@@ -63,7 +63,7 @@ test('the same main light is in the room tile and first, full-width in its pop-u
   assert.ok(controls.findIndex(card => card.entity === 'climate.living') < controls.findIndex(card => card.entity === 'switch.misc'));
 });
 
-test('starting playback does not shift room navigation and the editor override reaches both surfaces', () => {
+test('playback stays inside the room and the light override reaches both surfaces', () => {
   const hass = mockHass();
   const options = { room_primary_lights: { living: 'light.small' } };
   const stopped = buildHomeView([area], entities, [], hass, options).sections[0].cards;
@@ -71,11 +71,12 @@ test('starting playback does not shift room navigation and the editor override r
   const playing = buildHomeView([area], entities, [], hass, options).sections[0].cards;
   const index = cards => cards.findIndex(card => card.type === 'grid' && card.visibility);
   assert.equal(index(stopped), index(playing));
-  assert.ok(playing.findIndex(card => card.card_type === 'media-player') > index(playing));
+  assert.ok(playing.every(card => card.card_type !== 'media-player'));
   const tile = playing[index(playing)].cards[0];
   assert.equal(tile.sub_button.main[0].entity, 'light.small');
   const popup = playing.find(card => card.hash === tile.button_action.tap_action.navigation_path);
   assert.equal(popup.cards[1].cards[0].entity, 'light.small');
+  assert.ok(popup.cards.some(card => card.cards?.some(control => control.entity === 'media_player.living' && control.card_type === 'media-player')));
 });
 
 test('room controls respect the entity limit and disabling a shortcut does not remove lights', () => {

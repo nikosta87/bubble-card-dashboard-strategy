@@ -1,18 +1,17 @@
 import { ROOMS_POPUP_HASH } from "../constants";
 import type { HassArea,HassDevice,HassEntity,HomeAssistant,LovelaceCard,StrategyConfig } from "../types";
 import { bubblePopup,bubbleSeparator,buildFooter,buttonToHash } from "../cards/common";
-import { homeMediaPlayerToCard } from "../cards/media-player";
 import { buildRoomControls } from "../cards/room-controls";
 import { buildSmartRoomCards } from "../cards/room-cards";
 import { createTranslator,type Translator } from "../i18n";
-import { findFirstStateEntity,findLastUsedMediaPlayer,findStateEntities,getRoomHash } from "../utils/entities";
+import { findFirstStateEntity,findStateEntities,getRoomHash } from "../utils/entities";
 import { buildHomeAttention } from "./home-attention";
 import { buildSummaryNavigation,buildSummaryPopups,getActiveSummaries } from "./summaries";
 
 export function buildHomeView(areas:HassArea[],entities:HassEntity[],devices:HassDevice[],hass:HomeAssistant,options:StrategyConfig) {
   const t=createTranslator(hass); const activeSummaries=getActiveSummaries(areas,entities,devices,hass,options);
-  const roomCards = buildSmartRoomCards(areas, entities, devices, hass, options);
-  const attention = buildHomeAttention(areas, entities, devices, hass, options, t);
+  const { cards: roomCards, representedContacts } = buildSmartRoomCards(areas, entities, devices, hass, options);
+  const attention = buildHomeAttention(areas, entities, devices, hass, options, t, representedContacts);
   return {type:"sections",max_columns:2,sections:[{type:"grid",cards:[
     ...(activeSummaries.length ? [buildSummaryNavigation(activeSummaries, t)] : []),
     ...(attention ? [attention] : []),
@@ -44,27 +43,19 @@ function responsiveCards(compact: LovelaceCard, wide: LovelaceCard): LovelaceCar
   ];
 }
 
-/** Media and weather can change without moving the fixed Home shortcuts and room cards. */
+/** Weather and an active vacuum remain below the fixed Home shortcuts and room cards. */
 function buildAdaptiveHomeSurface(hass:HomeAssistant,options:StrategyConfig):LovelaceCard[] {
   const weather=findFirstStateEntity(hass,["weather"]);
-  const mediaCandidate=findLastUsedMediaPlayer(hass);
-  const media=mediaCandidate&&["playing","paused"].includes(hass.states[mediaCandidate]?.state)?mediaCandidate:undefined;
-  const vacuum=findStateEntities(hass,["vacuum"]).find(id=>{const s=hass.states[id]?.state;return s&&!["docked","idle","off","unavailable","unknown"].includes(s);});
-  const mode=options.home_hero_mode??"adaptive"; const contextual=options.contextual_home_cards??true;
+  const vacuum=findStateEntities(hass,["vacuum"]).find(id=>{const s=hass.states[id]?.state;return s&& !["docked","idle","off","unavailable","unknown"].includes(s);});
+  // Treat old Media configurations as Adaptive; playback is now room-only.
+  const mode=options.home_hero_mode === "media" ? "adaptive" : options.home_hero_mode??"adaptive";
+  const contextual=options.contextual_home_cards??true;
   const cards:LovelaceCard[]=[];
+  if(mode==="adaptive"&&vacuum) cards.push(vacuumCard(vacuum));
+  else if(weather&&(mode==="adaptive"||mode==="weather")) cards.push(weatherCard(weather));
 
-  if(mode==="media"&&media) cards.push(homeMediaPlayerToCard(media,options));
-  else if(mode==="weather"&&weather) cards.push(weatherCard(weather));
-  else if(mode==="adaptive") {
-    if(media) cards.push(homeMediaPlayerToCard(media,options));
-    else if(vacuum) cards.push(vacuumCard(vacuum));
-    else if(weather) cards.push(weatherCard(weather));
-  }
-
-  if(!contextual) {
-    if(weather&&!(mode==="weather"||(!media&&!vacuum&&mode==="adaptive"))) cards.push(weatherCard(weather));
-    if(media&&!(mode==="media"||(mode==="adaptive"))) cards.push(homeMediaPlayerToCard(media,options));
-  } else if(vacuum && !(mode==="adaptive"&&!media)) cards.push(vacuumCard(vacuum));
+  if(!contextual && weather && (mode==="none" || (mode==="adaptive"&&vacuum))) cards.push(weatherCard(weather));
+  else if(contextual && vacuum && mode!=="adaptive") cards.push(vacuumCard(vacuum));
   return cards;
 }
 

@@ -7,14 +7,23 @@ import { isRoomContact } from "../utils/room-status";
 
 export function buildSmartRoomCards(
   areas: HassArea[], entities: HassEntity[], devices: HassDevice[], hass: HomeAssistant, options: StrategyConfig,
-): LovelaceCard[] {
-  return areas.map((area) => smartRoomCard(area, entities, devices, hass, options));
+): { cards: LovelaceCard[]; representedContacts: ReadonlySet<string> } {
+  const representedContacts = new Set<string>();
+  const cards = areas.map((area) => {
+    const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
+    const contacts = options.show_security_summary === false ? [] : areaEntities.filter(entity => isRoomContact(
+      entity.entity_id, String(hass.states[entity.entity_id]?.attributes.device_class ?? ""),
+    )).map(entity => entity.entity_id);
+    for (const contact of contacts) representedContacts.add(contact);
+    return smartRoomCard(area, areaEntities, contacts, entities, devices, hass, options);
+  });
+  return { cards, representedContacts };
 }
 
 function smartRoomCard(
-  area: HassArea, entities: HassEntity[], devices: HassDevice[], hass: HomeAssistant, options: StrategyConfig,
+  area: HassArea, areaEntities: HassEntity[], contacts: string[], entities: HassEntity[],
+  devices: HassDevice[], hass: HomeAssistant, options: StrategyConfig,
 ): LovelaceCard {
-  const areaEntities = getVisibleAreaEntities(area.area_id, entities, devices, hass, options);
   const lightIds = areaEntities.filter((entity) => getDomain(entity.entity_id) === "light").map((entity) => entity.entity_id);
   const mainLight = resolveRoomLight(area, getRoomLightChoices(area, entities, devices, hass, options), options);
   const ambient = options.ambient_room_colors ?? true;
@@ -23,9 +32,6 @@ function smartRoomCard(
   const navigate = { action: "navigate", navigation_path: getRoomHash(area) };
   const main: LovelaceCard[] = [];
 
-  const contacts = options.show_security_summary === false ? [] : areaEntities.filter(entity => isRoomContact(
-    entity.entity_id, String(hass.states[entity.entity_id]?.attributes.device_class ?? ""),
-  ));
   if (contacts.length) {
     // One chip for the entire room. Bubble Card reevaluates it without
     // regenerating the dashboard and the main-light control remains last.
@@ -35,7 +41,7 @@ function smartRoomCard(
       show_icon: true, show_name: false, show_state: false,
       show_background: true, state_background: false, fill_width: false,
       visibility: [{ condition: "or", conditions: contacts.map(entity => ({
-        condition: "state", entity: entity.entity_id, state: "on",
+        condition: "state", entity, state: "on",
       })) }],
       tap_action: navigate,
       hold_action: { action: "none" },
